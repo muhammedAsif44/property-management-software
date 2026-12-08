@@ -39,6 +39,8 @@ export function useGuestsQuery(
       return res;
     },
     enabled: true,
+    // Searching or paging keeps the old list visible until the new page arrives (same property only).
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === propertyId ? prev : undefined),
   });
 }
 

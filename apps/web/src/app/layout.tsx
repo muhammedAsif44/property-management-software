@@ -1,6 +1,7 @@
 import { Manrope, Noto_Sans_Malayalam } from 'next/font/google';
 import './globals.css';
 import { Providers } from './providers';
+import { PersistentFrame } from '@/components/app-frame';
 
 const manrope = Manrope({
   subsets: ['latin'],
@@ -39,10 +40,18 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icon.svg?v=2" />
       </head>
       <body className={`${manrope.className} font-sans min-h-screen bg-slate-50/50 text-slate-900 antialiased relative`}>
-        {/* Global Ambient Emerald Glow */}
-        <div className="fixed top-0 left-1/3 -translate-x-1/2 w-[1000px] h-[500px] bg-emerald-500/15 rounded-full blur-[120px] pointer-events-none -z-10" />
-        <div className="fixed bottom-0 -right-40 w-[600px] h-[600px] bg-emerald-600/10 rounded-full blur-[120px] pointer-events-none -z-10" />
-        <Providers>{children}</Providers>
+        {/* Ambient emerald glow. Plain gradients: same look as the old blurred blobs, far cheaper to paint. */}
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none -z-10"
+          style={{
+            background:
+              'radial-gradient(ellipse 520px 260px at 33% 0%, rgba(16,185,129,0.13), transparent 70%), radial-gradient(circle 340px at 100% 100%, rgba(5,150,105,0.09), transparent 70%)',
+          }}
+        />
+        <Providers>
+          <PersistentFrame>{children}</PersistentFrame>
+        </Providers>
       </body>
     </html>
   );

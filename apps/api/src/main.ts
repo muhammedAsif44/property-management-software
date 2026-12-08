@@ -3,6 +3,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import compression from 'compression';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
@@ -29,6 +30,8 @@ async function bootstrap() {
   );
   const cookieSecret = process.env.COOKIE_SECRET || 'orvyn-pms-cookie-secret-dev';
   app.use(cookieParser(cookieSecret));
+  // Gzip JSON responses: booking and invoice lists shrink about 5-10x over the wire.
+  app.use(compression({ threshold: 1024 }));
 
   // 1. Enable Global API Prefix & URI Versioning (/api/v1/...)
   const prefix = process.env.API_PREFIX || 'api';

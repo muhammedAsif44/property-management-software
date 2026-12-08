@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
+import { useAppFrame } from '@/components/app-frame';
 import { LucideIcon } from 'lucide-react';
 import { DashboardSidebar } from '@/components/dashboard-sidebar';
 import { AppHeader } from '@/components/app-header';
@@ -72,37 +73,34 @@ export const AppShell: React.FC<AppShellProps> = ({
   // Resolve container padding: prefer deprecated `containerClassName`, else consistent default
   const resolvedPadding = containerClassName ?? 'px-4 lg:px-6 py-5 lg:py-6';
 
+  const frame = useAppFrame();
+  const parent = breadcrumb?.parent;
+  useLayoutEffect(() => {
+    frame?.setHeader({ title: sectionTitle, parent });
+  }, [frame, sectionTitle, parent]);
+
+  const content =
+    layout === 'workspace' ? (
+      <main className="flex-1 w-full min-w-0">{children}</main>
+    ) : (
+      <>
+        <SectionHeader title={sectionTitle} description={sectionDescription} actions={sectionActions} tabs={sectionTabs} />
+        <main className={`flex-1 w-full ${resolvedPadding}`}>
+          <div className={`${resolvedMaxWidth} mx-auto space-y-5`}>{children}</div>
+        </main>
+      </>
+    );
+
+  // Inside the persistent frame (normal case): the sidebar and header are already on screen.
+  if (frame) return content;
+
   return (
     <div className="app-skin min-h-screen bg-slate-100 dark:bg-[#080c0a] text-slate-900 dark:text-slate-100 font-sans antialiased flex relative">
-      {/* Persistent Left Navigation Sidebar */}
       <DashboardSidebar />
       <NamePrompt />
-
-      {/* Main App Layout Shell */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        {/* Global Top Header — Property, Sync, Language, Notifications, Avatar */}
-        <AppHeader parent={breadcrumb?.parent} title={sectionTitle} />
-
-        {layout === 'workspace' ? (
-          <main className="flex-1 w-full min-w-0">{children}</main>
-        ) : (
-          <>
-            {/* Section Header — Title, Description, Breadcrumb, Actions, Sub-Navigation Tabs */}
-            <SectionHeader
-              title={sectionTitle}
-              description={sectionDescription}
-              actions={sectionActions}
-              tabs={sectionTabs}
-            />
-
-            {/* Content Viewport Container */}
-            <main className={`flex-1 w-full ${resolvedPadding}`}>
-              <div className={`${resolvedMaxWidth} mx-auto space-y-5`}>
-                {children}
-              </div>
-            </main>
-          </>
-        )}
+        <AppHeader parent={parent} title={sectionTitle} />
+        {content}
       </div>
     </div>
   );

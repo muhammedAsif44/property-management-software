@@ -40,7 +40,9 @@ import {
   useUpdateAgencyMutation,
   useSettleCommissionMutation,
 } from '@/features/agencies/api/use-agencies';
-import { AgencyDetailsDrawer } from '@/features/agencies/components/agency-details-drawer';
+import dynamic from 'next/dynamic';
+// Loaded on first open, keeps the agencies page chunk small.
+const AgencyDetailsDrawer = dynamic(() => import('@/features/agencies/components/agency-details-drawer').then((m) => m.AgencyDetailsDrawer), { ssr: false });
 import { formatDisplayName } from '@/lib/utils';
 
 export default function AgenciesPage() {

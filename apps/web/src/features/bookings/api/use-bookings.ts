@@ -23,6 +23,9 @@ export function useBookingsQuery(filters: BookingFilters, refetchInterval?: numb
     queryKey: bookingKeys.list(filters),
     queryFn: () => bookingService.getBookings(filters),
     staleTime: 10000,
+    // Keep the current rows on screen while a new filter/tab loads, but never show another property's rows.
+    placeholderData: (prev, prevQuery) =>
+      (prevQuery?.queryKey[2] as BookingFilters | undefined)?.propertyId === filters.propertyId ? prev : undefined,
     refetchInterval,
   });
 }
@@ -217,5 +220,7 @@ export function useOccupancyQuery(propertyId: string, from: string, to: string) 
     queryFn: () => bookingService.getOccupancy(propertyId, from, to),
     enabled: !!propertyId && !!from && !!to,
     staleTime: 5000,
+    // Moving to the next month keeps the grid visible until the new range arrives.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === propertyId ? prev : undefined),
   });
 }

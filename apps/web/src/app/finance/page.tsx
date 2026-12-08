@@ -21,7 +21,8 @@ import {
   useDeleteExpenseMutation,
 } from '@/features/finance/api/use-finance';
 import { CHARGE_CATEGORY_LABEL, ChargeCategory } from '@/features/bookings/api/use-booking-charges';
-import { DayCloseDialog } from '@/features/finance/components/day-close-dialog';
+import dynamic from 'next/dynamic';
+const DayCloseDialog = dynamic(() => import('@/features/finance/components/day-close-dialog').then((m) => m.DayCloseDialog), { ssr: false });
 
 type Preset = 'today' | 'week' | 'month' | 'lastMonth' | 'custom';
 type Kind = 'ALL' | 'IN' | 'OUT';

@@ -26,6 +26,21 @@ export function usePropertyRealtimeSync(): { socket: Socket | null; isConnected:
 
     socketRef.current = socket;
 
+    // Several events often arrive together (booking + room + invoice). Collect the keys and
+    // refresh each one once, 300ms later, instead of refetching every list per event.
+    const pending = new Set<string>();
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = (...keys: string[]) => {
+      keys.forEach((k) => pending.add(k));
+      if (flushTimer) return;
+      flushTimer = setTimeout(() => {
+        flushTimer = null;
+        const batch = [...pending];
+        pending.clear();
+        batch.forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+      }, 300);
+    };
+
     socket.on('connect', () => {
       setIsConnected(true);
       socket.emit('join_property', { propertyId: activeProperty.id });
@@ -41,10 +56,7 @@ export function usePropertyRealtimeSync(): { socket: Socket | null; isConnected:
         `New booking received for ${data?.guestName || 'a guest'}!`,
         '⚡ Live Multi-Device Update'
       );
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['occupancy'] });
-      queryClient.invalidateQueries({ queryKey: ['guests'] });
+      refresh('bookings', 'dashboard', 'occupancy', 'guests');
     });
 
     socket.on('booking_updated', (data: any) => {
@@ -52,36 +64,33 @@ export function usePropertyRealtimeSync(): { socket: Socket | null; isConnected:
         `Booking status updated for ${data?.guestName || 'a guest'}`,
         '⚡ Live Multi-Device Update'
       );
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['occupancy'] });
+      refresh('bookings', 'dashboard', 'occupancy');
     });
 
     socket.on('room_status_changed', () => {
       toast.info('Room cleanliness status updated', '⚡ Live Housekeeping Update');
-      queryClient.invalidateQueries({ queryKey: ['housekeeping'] });
-      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+      refresh('housekeeping', 'rooms');
     });
 
     // Invoice PDF finished in the background worker: refresh bookings (they carry their invoices).
     socket.on('invoice_ready', (data: any) => {
       toast.success(`Invoice ${data?.invoiceNumber ?? ''} is ready to download and share.`, 'PDF ready');
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      refresh('bookings', 'invoices');
     });
 
     socket.on('invoice_failed', () => {
       toast.error('The invoice PDF could not be made. Download still works: it builds the PDF on request.', 'PDF failed');
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      refresh('bookings');
     });
 
     // Handle WebSocket live system notifications broadcasted from backend
     socket.on('notification_created', (data: any) => {
       toast.info(data?.message || 'New in-app notification', data?.title || '🔔 System Announcement');
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      refresh('notifications');
     });
 
     return () => {
+      if (flushTimer) clearTimeout(flushTimer);
       if (activeProperty?.id) {
         socket.emit('leave_property', { propertyId: activeProperty.id });
       }

@@ -17,7 +17,7 @@ const LATER_KEY = 'orvyn.namePrompt.later';
 export function NamePrompt() {
   const client = useQueryClient();
   const toast = useToast();
-  const { data } = useQuery({ queryKey: ['auth', 'profile'], queryFn: () => authService.getProfile(), staleTime: 60000, retry: false });
+  const { data } = useQuery({ queryKey: ['auth', 'profile'], queryFn: () => authService.getProfile(), staleTime: 600000, retry: false });
   const user = data?.user || data?.data?.user || data;
   const [later, setLater] = useState(() => typeof window !== 'undefined' && sessionStorage.getItem(LATER_KEY) === '1');
   const [name, setName] = useState('');

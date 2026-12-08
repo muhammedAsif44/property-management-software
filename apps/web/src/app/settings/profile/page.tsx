@@ -22,7 +22,7 @@ export default function ProfilePage() {
   const toast = useToast();
   const client = useQueryClient();
   const { roleName } = usePermissions();
-  const { data } = useQuery({ queryKey: ['auth', 'profile'], queryFn: () => authService.getProfile(), staleTime: 60000 });
+  const { data } = useQuery({ queryKey: ['auth', 'profile'], queryFn: () => authService.getProfile(), staleTime: 600000 });
   const user = data?.user || data?.data?.user || data;
   const name: string = user?.owner?.fullName || user?.fullName || user?.email || '';
 

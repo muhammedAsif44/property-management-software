@@ -51,7 +51,7 @@ export default function DashboardPage() {
   const { data: profileData } = useQuery({
     queryKey: ['auth', 'profile'],
     queryFn: () => authService.getProfile(),
-    staleTime: 60000,
+    staleTime: 600000,
     retry: false,
   });
 

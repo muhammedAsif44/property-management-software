@@ -85,7 +85,7 @@ export default function AccountsPage() {
   const profile = useQuery({
     queryKey: ['auth', 'profile'],
     queryFn: () => authService.getProfile(),
-    staleTime: 60000,
+    staleTime: 600000,
   });
   const myRole = profile.data?.user?.role || profile.data?.data?.user?.role;
   const isOwner = myRole === 'OWNER' || myRole === 'SUPER_ADMIN';

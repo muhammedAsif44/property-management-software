@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { DashboardSidebar } from '@/components/dashboard-sidebar';
 import { AppShell } from '@/components/app-shell';
 import { useBookingDetailQuery, useCheckInMutation, useCheckOutMutation } from '@/features/bookings/api/use-bookings';
 import { useTranslation } from '@/lib/i18n';
@@ -120,9 +119,9 @@ export default function BookingDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen text-slate-900 dark:text-slate-100 font-sans antialiased flex relative">
-        <DashboardSidebar />
-        <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+      // The shared app frame already draws the sidebar and header.
+      <div className="flex-1 min-w-0 flex flex-col text-slate-900 dark:text-slate-100">
+        <div>
           <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className="w-8 h-8 skeleton rounded-lg" />
@@ -140,9 +139,8 @@ export default function BookingDetailPage() {
 
   if (!booking) {
     return (
-      <div className="min-h-screen text-slate-900 dark:text-slate-100 font-sans antialiased flex relative">
-        <DashboardSidebar />
-        <div className="flex-1 flex items-center justify-center">
+      <div className="flex-1 flex text-slate-900 dark:text-slate-100">
+        <div className="flex-1 flex items-center justify-center py-24">
           <div className="text-center space-y-4">
             <Calendar className="w-10 h-10 text-slate-300 mx-auto" />
             <h2 className="text-xl font-bold text-slate-800 dark:text-white">{t('bookingNotFound')}</h2>

@@ -37,7 +37,7 @@ export function useNotificationsQuery() {
     },
     // Live updates arrive over the socket ('notification_created'); polling is only a fallback.
     refetchInterval: 30000,
-    staleTime: 1000,
+    staleTime: 25000,
     refetchOnWindowFocus: true,
   });
 }

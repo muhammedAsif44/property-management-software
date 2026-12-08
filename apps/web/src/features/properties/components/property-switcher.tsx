@@ -63,7 +63,7 @@ export const PropertySwitcher: React.FC<{ onPropertyChange?: (prop: PropertyItem
   const { data: profileData } = useQuery({
     queryKey: ['auth', 'profile'],
     queryFn: () => authService.getProfile(),
-    staleTime: 60000,
+    staleTime: 600000,
     retry: false,
   });
   const role: string = profileData?.user?.role || profileData?.data?.user?.role || '';

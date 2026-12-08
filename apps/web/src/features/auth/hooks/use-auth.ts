@@ -25,8 +25,8 @@ export function useAuthProfileQuery() {
       }
       return data;
     },
-    staleTime: 5000, // 5 seconds fresh stale time for immediate auth updates
-    gcTime: 60000,
+    staleTime: 600000, // profile changes invalidate this key explicitly; no need to refetch on every page
+    gcTime: 1800000,
     refetchOnWindowFocus: true,
     retry: 1,
   });

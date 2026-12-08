@@ -29,9 +29,11 @@ import {
   AlertTriangle,
   Download,
   X,
-  Sparkles,
 } from 'lucide-react';
 import { RoomUnit } from '@/features/housekeeping/services/housekeeping.service';
+import { RoomStatusBoard } from '@/features/rooms/components/room-status-board';
+import { LostFoundPanel } from '@/features/rooms/components/lost-found-panel';
+import { Activity as StatusIcon, PackageSearch as LostFoundIcon } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import dynamic from 'next/dynamic';
 import {
@@ -64,7 +66,7 @@ export default function RoomsPage() {
   const userRole = userObj?.role || 'OWNER';
   const isManagerOrOwner = userRole !== 'HOUSEKEEPING';
 
-  const [activeTab, setActiveTab] = useState<'units' | 'categories' | 'maintenance'>('units');
+  const [activeTab, setActiveTab] = useState<'status' | 'units' | 'categories' | 'maintenance' | 'lostfound'>('status');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRoomType, setSelectedRoomType] = useState<string>('ALL');
@@ -254,6 +256,12 @@ export default function RoomsPage() {
       sectionDescription="Physical room inventory, categories, floor configurations, and asset management"
       sectionTabs={[
         {
+          label: 'Room status',
+          icon: StatusIcon,
+          isActive: activeTab === 'status',
+          onClick: () => setActiveTab('status'),
+        },
+        {
           label: t('tabRoomsDirectory') || 'Rooms Directory',
           icon: DoorClosed,
           count: totalUnitsCount,
@@ -273,6 +281,12 @@ export default function RoomsPage() {
           count: oooCount,
           isActive: activeTab === 'maintenance',
           onClick: () => setActiveTab('maintenance'),
+        },
+        {
+          label: 'Lost and found',
+          icon: LostFoundIcon,
+          isActive: activeTab === 'lostfound',
+          onClick: () => setActiveTab('lostfound'),
         },
       ]}
       sectionActions={
@@ -301,6 +315,8 @@ export default function RoomsPage() {
         {/* ══════════════════════════════════════════════════════════════════
            1. INVENTORY & ASSET SUMMARY METRICS
            ══════════════════════════════════════════════════════════════════ */}
+        {/* The status board and lost-and-found have their own counts. */}
+        {(activeTab === 'units' || activeTab === 'categories' || activeTab === 'maintenance') && (
         <RoomsMetricsBar
           totalUnitsCount={totalUnitsCount}
           cleanCount={cleanCount}
@@ -309,6 +325,7 @@ export default function RoomsPage() {
           occupiedCount={occupiedCount}
           categoriesCount={roomTypes.length}
         />
+        )}
 
         {activeTab === 'units' && (
           <div className="space-y-4">
@@ -455,6 +472,12 @@ export default function RoomsPage() {
         {/* ══════════════════════════════════════════════════════════════════
            4. ROOM CATEGORIES & PRICING TAB
            ══════════════════════════════════════════════════════════════════ */}
+        {activeTab === 'status' && (
+          <RoomStatusBoard units={rawUnits} propertyId={activeProperty?.id} isLoading={isLoading} />
+        )}
+
+        {activeTab === 'lostfound' && <LostFoundPanel propertyId={activeProperty?.id} rooms={rawUnits} />}
+
         {activeTab === 'categories' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

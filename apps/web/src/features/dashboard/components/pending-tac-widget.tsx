@@ -16,7 +16,7 @@ export function PendingTacWidget({
 }: PendingTacWidgetProps) {
   if (loading) {
     return (
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+      <div className="p-6 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-4">
         <Skeleton className="h-6 w-48 rounded-lg" />
         <Skeleton className="h-32 w-full rounded-xl" />
       </div>
@@ -26,10 +26,10 @@ export function PendingTacWidget({
   const totalPendingTac = agencies.reduce((acc, a) => acc + a.pendingTac, 0);
 
   return (
-    <div className="p-5 sm:p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+    <div className="p-5 sm:p-6 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center">
+          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-[#16241e] border border-slate-200/80 dark:border-[#1d3329] flex items-center justify-center">
             <Briefcase className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
           <div>
@@ -62,7 +62,7 @@ export function PendingTacWidget({
           {agencies.map((agency) => (
             <div
               key={agency.id}
-              className="p-3.5 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-colors"
+              className="p-3.5 rounded-xl bg-slate-50/60 dark:bg-[#16241e]/60 border border-slate-200/80 dark:border-[#1d3329] flex items-center justify-between hover:bg-slate-100/70 dark:hover:bg-[#16241e] transition-colors"
             >
               <div className="space-y-1">
                 <div className="font-extrabold text-slate-900 dark:text-slate-100 text-xs flex items-center gap-1.5">

@@ -20,6 +20,8 @@ export function usePropertyRealtimeSync(): { socket: Socket | null; isConnected:
     const socket = io(SOCKET_URL, {
       transports: ['websocket', 'polling'],
       autoConnect: true,
+      // Sends the httpOnly access_token cookie; the gateway rejects unauthenticated sockets.
+      withCredentials: true,
     });
 
     socketRef.current = socket;
@@ -59,6 +61,18 @@ export function usePropertyRealtimeSync(): { socket: Socket | null; isConnected:
       toast.info('Room cleanliness status updated', '⚡ Live Housekeeping Update');
       queryClient.invalidateQueries({ queryKey: ['housekeeping'] });
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
+    });
+
+    // Invoice PDF finished in the background worker: refresh bookings (they carry their invoices).
+    socket.on('invoice_ready', (data: any) => {
+      toast.success(`Invoice ${data?.invoiceNumber ?? ''} is ready to download and share.`, 'PDF ready');
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    });
+
+    socket.on('invoice_failed', () => {
+      toast.error('The invoice PDF could not be made. Download still works: it builds the PDF on request.', 'PDF failed');
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
     });
 
     // Handle WebSocket live system notifications broadcasted from backend

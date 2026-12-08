@@ -1,142 +1,180 @@
 import React, { useState } from 'react';
-import { useBroadcastAnnouncement } from '../api/use-notifications';
-import { Button } from '@/components/ui/button';
+import { useBroadcastAnnouncement, useCreateNotification } from '../api/use-notifications';
 import { useToast } from '@/components/ui/toast';
-import { Input } from '@/components/ui/input';
-import { Send, Loader2, Megaphone, Users, Radio } from 'lucide-react';
+import { buttonStyles, fieldStyles, panelStyles } from '@/components/ui/panel';
+import { Send, Loader2, Bell, AlertTriangle } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 import { useQueryClient } from '@tanstack/react-query';
+import { usePropertyStore } from '@/features/properties';
 
-export function AdminNotificationComposer() {
+interface AdminNotificationComposerProps {
+  /**
+   * organization: owner/manager messages their own team (POST /admin/notifications, org from token).
+   * platform: Super Admin broadcast to every tenant (POST /admin/notifications/broadcast).
+   */
+  scope?: 'organization' | 'platform';
+}
+
+const labelClass = 'text-xs font-semibold text-slate-600 dark:text-slate-300';
+const selectClass = `${fieldStyles} cursor-pointer appearance-none`;
+
+export function AdminNotificationComposer({ scope = 'organization' }: AdminNotificationComposerProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { mutate: broadcastAnnouncement, isPending } = useBroadcastAnnouncement();
+  const broadcast = useBroadcastAnnouncement();
+  const createForTeam = useCreateNotification();
+  const isPending = broadcast.isPending || createForTeam.isPending;
+  const isPlatform = scope === 'platform';
 
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
-  const [type, setType] = useState('SYSTEM');
+  const [type, setType] = useState(scope === 'platform' ? 'ANNOUNCEMENT' : 'SYSTEM');
   const [targetRole, setTargetRole] = useState('ALL');
+  const [targetPropertyId, setTargetPropertyId] = useState('');
+  const [expiresOn, setExpiresOn] = useState('');
+  const properties = usePropertyStore((s) => s.properties);
+  // Earliest pickable expiry: tomorrow (the API rejects past dates).
+  const minExpiry = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !message) {
-      toast.error(t('fillRequiredFields') || 'Please fill out title and message.');
+    if (!title.trim() || !message.trim()) {
+      toast.error(t('fillRequiredFields') || 'Add a title and a message.');
       return;
     }
 
-    broadcastAnnouncement({
-      title,
-      message,
+    const payload = {
+      title: title.trim(),
+      message: message.trim(),
       type,
       targetRole: targetRole === 'ALL' ? undefined : targetRole,
-    }, {
+      // End of the chosen day, local time.
+      expiresAt: expiresOn ? new Date(`${expiresOn}T23:59:59`).toISOString() : undefined,
+    };
+    const callbacks = {
       onSuccess: () => {
-        toast.success(t('notificationSent') || 'Broadcast sent to all organizations!', 'Success');
+        toast.success(isPlatform ? 'Sent to every organization.' : 'Sent to your team.', 'Notification sent');
         setTitle('');
         setMessage('');
-        // Immediately invalidate notifications so bell picks it up
         queryClient.invalidateQueries({ queryKey: ['notifications'] });
       },
       onError: (err: any) => {
-        toast.error(err.message || 'Failed to broadcast notification.', 'Error');
-      }
-    });
+        toast.error(err?.message || 'The notification was not sent. Try again.', 'Not sent');
+      },
+    };
+
+    if (isPlatform) broadcast.mutate(payload, callbacks);
+    else createForTeam.mutate({ ...payload, targetPropertyId: targetPropertyId || undefined }, callbacks);
   };
 
-  const selectClass = "flex h-9 w-full items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium ring-offset-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:ring-offset-1 dark:border-slate-700 dark:bg-slate-800 dark:ring-offset-slate-950 dark:focus:ring-emerald-400/30 transition-shadow";
+  const audienceLabel: Record<string, string> = {
+    ALL: isPlatform ? 'Everyone, all organizations' : 'Everyone on your team',
+    OWNER: 'Owners',
+    MANAGER: 'Managers',
+    RECEPTION_STAFF: 'Reception',
+    HOUSEKEEPING: 'Housekeeping',
+  };
+  const isAlert = type === 'ALERT';
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-2xs h-full">
-      <div className="p-4 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-              <Megaphone className="w-4 h-4 text-emerald-600" />
-              {t('broadcastAnnouncements') || 'Broadcast Announcement'}
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t('broadcastMessageDesc') || 'Send a broadcast to all tenant organizations. Notifications appear instantly in the PMS notification bell.'}
+    <div className={`${panelStyles} grid gap-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_18rem]`}>
+      <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className={labelClass}>{t('targetRole') || 'Send to'}</span>
+            <select value={targetRole} onChange={(e) => setTargetRole(e.target.value)} className={selectClass}>
+              {Object.entries(audienceLabel).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className={labelClass}>{t('type') || 'Type'}</span>
+            <select value={type} onChange={(e) => setType(e.target.value)} className={selectClass}>
+              <option value={isPlatform ? 'ANNOUNCEMENT' : 'SYSTEM'}>Announcement</option>
+              <option value="ALERT">Urgent alert</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {!isPlatform && properties.length > 1 && (
+            <label className="space-y-1.5">
+              <span className={labelClass}>Property</span>
+              <select value={targetPropertyId} onChange={(e) => setTargetPropertyId(e.target.value)} className={selectClass}>
+                <option value="">All properties</option>
+                {properties.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="space-y-1.5">
+            <span className={labelClass}>Stop showing after (optional)</span>
+            <input type="date" min={minExpiry} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} className={fieldStyles} />
+          </label>
+        </div>
+
+        <label className="block space-y-1.5">
+          <span className={labelClass}>{t('title') || 'Title'}</span>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Pool closed for cleaning on Friday"
+            maxLength={100}
+            className={fieldStyles}
+          />
+        </label>
+
+        <label className="block space-y-1.5">
+          <span className="flex items-baseline justify-between">
+            <span className={labelClass}>{t('message') || 'Message'}</span>
+            <span className="text-2xs tabular-nums text-slate-400">{message.length}/500</span>
+          </span>
+          <textarea
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="What should people know?"
+            rows={4}
+            maxLength={500}
+            className={`${fieldStyles} h-auto resize-none rounded-2xl py-2.5`}
+          />
+        </label>
+
+        <div className="flex justify-end">
+          <button type="submit" disabled={isPending || !title.trim() || !message.trim()} className={buttonStyles.primary}>
+            {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Send className="h-3.5 w-3.5" aria-hidden="true" />}
+            {isPlatform ? 'Send to all organizations' : 'Send to team'}
+          </button>
+        </div>
+      </form>
+
+      {/* Live preview: how the message will look in the notification bell. */}
+      <aside aria-label="Preview" className="border-t border-slate-100 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-950/40 lg:border-l lg:border-t-0">
+        <p className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400">Preview</p>
+        <div className="flex gap-3 rounded-2xl bg-white p-3 shadow-[0_1px_3px_rgba(15,23,42,0.07)] dark:bg-slate-900">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+              isAlert ? 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-300' : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+            }`}
+          >
+            {isAlert ? <AlertTriangle className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{title || 'Your title'}</p>
+            <p className="mt-0.5 line-clamp-4 break-words text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              {message || 'Your message appears here.'}
+            </p>
+            <p className="mt-2 text-2xs text-slate-400">
+              To: {audienceLabel[targetRole]}
+              {targetPropertyId && `, ${properties.find((p) => p.id === targetPropertyId)?.name ?? ''}`}
+              {expiresOn && `. Hidden after ${new Date(`${expiresOn}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-            <Radio className="w-3 h-3" />
-            LIVE
-          </span>
         </div>
-      </div>
-      <div className="p-4">
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-                {t('targetRole') || 'Target Audience'}
-              </label>
-              <select
-                value={targetRole}
-                onChange={(e) => setTargetRole(e.target.value)}
-                className={selectClass}
-              >
-                <option value="ALL">{t('allStaff') || 'All Staff & Owners'}</option>
-                <option value="OWNER">{t('owners') || 'Owners Only'}</option>
-                <option value="MANAGER">{t('managers') || 'Managers'}</option>
-                <option value="RECEPTION_STAFF">{t('receptionists') || 'Receptionists'}</option>
-                <option value="HOUSEKEEPING">{t('housekeeping') || 'Housekeeping'}</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-                {t('type') || 'Type'}
-              </label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className={selectClass}
-              >
-                <option value="SYSTEM">{t('system') || 'System Announcement'}</option>
-                <option value="ALERT">{t('alert') || 'Urgent Alert'}</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-              {t('title') || 'Title'}
-            </label>
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t('notificationTitle') || 'Enter broadcast title...'}
-              maxLength={100}
-              className="h-9 text-xs"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-              {t('message') || 'Message'}
-            </label>
-            <textarea
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={t('typeYourMessage') || 'Type your broadcast message...'}
-              rows={3}
-              maxLength={500}
-              className="flex w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium ring-offset-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:ring-offset-1 dark:border-slate-700 dark:bg-slate-800 dark:ring-offset-slate-950 dark:placeholder:text-slate-500 dark:focus-visible:ring-emerald-400/30 transition-shadow resize-none"
-            />
-            <p className="text-[10px] text-slate-400 text-right">{message.length}/500</p>
-          </div>
-
-          <Button type="submit" disabled={isPending || !title || !message} className="w-full h-9 text-xs font-bold">
-            {isPending ? (
-              <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />
-            ) : (
-              <Send className="h-3.5 w-3.5 mr-2" />
-            )}
-            {t('sendNotification') || 'Broadcast to All Organizations'}
-          </Button>
-        </form>
-      </div>
+      </aside>
     </div>
   );
 }

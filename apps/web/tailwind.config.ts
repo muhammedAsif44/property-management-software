@@ -26,6 +26,21 @@ const config: Config = {
         '3xl': ['30px', { lineHeight: '38px' }],
       },
       colors: {
+        slate: {
+          50: '#f8fafc',
+          100: '#f1f5f9',
+          200: '#e2e8f0',
+          300: '#cbd5e1',
+          400: '#94a3b8',
+          500: '#64748b',
+          600: '#475569',
+          700: '#1d3329', // Dark Emerald Border Strong
+          750: '#1c2d26', // Dark Emerald Hover State
+          800: '#16241e', // Dark Emerald Elevated Container
+          850: '#14221b', // Dark Emerald Muted Surface Header
+          900: '#0f1814', // Dark Emerald Surface Card
+          950: '#080c0a', // Dark Emerald App Canvas Background
+        },
         emerald: {
           50: '#eefcf6',
           100: '#d7f7e9',

@@ -19,7 +19,7 @@ export function RecentBookingsFeed({
 
   if (loading) {
     return (
-      <div className="p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+      <div className="p-6 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-4">
         <Skeleton className="h-6 w-48 rounded-lg" />
         <Skeleton className="h-40 w-full rounded-xl" />
       </div>
@@ -41,7 +41,7 @@ export function RecentBookingsFeed({
   };
 
   return (
-    <div className="p-5 sm:p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+    <div className="p-5 sm:p-6 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">{t('recentBookingsFeed')}</h3>
@@ -61,7 +61,7 @@ export function RecentBookingsFeed({
         <div className="overflow-x-auto scrollbar-none">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 font-bold uppercase text-[10px] tracking-wider">
+              <tr className="border-b border-slate-100 dark:border-[#1d3329] text-slate-400 dark:text-slate-500 font-bold uppercase text-[10px] tracking-wider">
                 <th className="pb-3 px-2">Guest</th>
                 <th className="pb-3 px-2">Room Category</th>
                 <th className="pb-3 px-2">Channel</th>
@@ -70,12 +70,12 @@ export function RecentBookingsFeed({
                 <th className="pb-3 px-2 text-right">Total / Balance</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 font-semibold">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1d3329]/80 font-semibold">
               {bookings.map((booking) => (
-                <tr key={booking.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                <tr key={booking.id} className="hover:bg-slate-50 dark:hover:bg-[#16241e]/70 transition-colors">
                   <td className="py-3 px-2">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-7.5 h-7.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center font-bold text-xs">
+                      <div className="w-7.5 h-7.5 rounded-xl bg-slate-100 dark:bg-[#16241e] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-[#1d3329] flex items-center justify-center font-bold text-xs">
                         {booking.guest.fullName.charAt(0).toUpperCase()}
                       </div>
                       <div>

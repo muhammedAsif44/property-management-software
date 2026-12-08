@@ -6,7 +6,8 @@ import { STORAGE_PROVIDER, IStorageProvider } from '../../../common/storage/stor
 import { InvoiceHtmlRendererService } from './invoice-html-renderer.service';
 import { PuppeteerBrowserService } from './puppeteer-browser.service';
 import { PdfQueueService, PdfJobPayload } from './pdf-queue.service';
-import { InvoiceStatus } from '@prisma/client';
+import { InvoiceStatus, InvoiceType } from '@prisma/client';
+import { EventsGateway } from '../../realtime/events.gateway';
 
 @Injectable()
 export class PdfWorkerService implements OnModuleInit, OnModuleDestroy {
@@ -36,6 +37,7 @@ export class PdfWorkerService implements OnModuleInit, OnModuleDestroy {
     private readonly htmlRenderer: InvoiceHtmlRendererService,
     private readonly browserService: PuppeteerBrowserService,
     @Inject(STORAGE_PROVIDER) private readonly storageProvider: IStorageProvider,
+    private readonly events: EventsGateway,
   ) {}
 
   async onModuleInit() {
@@ -170,7 +172,21 @@ export class PdfWorkerService implements OnModuleInit, OnModuleDestroy {
 
     try {
       // 30% — Fetch Data & Render HTML via HTML Renderer Service
-      const rendered = await this.htmlRenderer.renderInvoiceHtml(bookingId, templateId, filename);
+      // queued -> processing
+      const invoiceRow = await this.prisma.invoice.update({
+        where: { id: invoiceId },
+        data: { status: InvoiceStatus.GENERATING },
+        select: { invoiceNumber: true, type: true, isAgencyMode: true, propertyId: true },
+      });
+      const mode =
+        invoiceRow.type === InvoiceType.CANCELLATION ? 'CANCELLATION' : invoiceRow.isAgencyMode ? 'AGENCY' : 'GUEST';
+      const rendered = await this.htmlRenderer.renderInvoiceHtml(
+        bookingId,
+        templateId,
+        invoiceRow.invoiceNumber,
+        invoiceRow.isAgencyMode,
+        mode,
+      );
       await job.updateProgress(30);
 
       // 50% — HTML Compiled
@@ -185,7 +201,8 @@ export class PdfWorkerService implements OnModuleInit, OnModuleDestroy {
 
       // 90% — Upload PDF to Cloudinary Storage Provider (with 3x retries & Circuit Breaker)
       const uploadStartTime = Date.now();
-      const storageKey = `${filename}.pdf`;
+      // Property folder: invoice numbers restart per property, so the number alone is not unique.
+      const storageKey = `invoices/${invoiceRow.propertyId}/${filename}.pdf`;
 
       let uploadResult: { url: string; publicId?: string; bytes?: number };
 
@@ -224,6 +241,14 @@ export class PdfWorkerService implements OnModuleInit, OnModuleDestroy {
         `✅ [Job:${job.id}] PDF Completed! Invoice ID: ${invoiceId} | PDF Render: ${pdfRenderTime}ms | Upload: ${uploadTime}ms | Total: ${totalTime}ms | Heap Memory: ${memUsage}MB | URL: ${uploadResult.url}`,
       );
 
+      // Tell open screens for this property that the PDF is ready (no more polling needed).
+      this.events.emitToProperty(invoiceRow.propertyId, 'invoice_ready', {
+        invoiceId,
+        bookingId,
+        invoiceNumber: invoiceRow.invoiceNumber,
+        pdfUrl: uploadResult.url,
+      });
+
       return { url: uploadResult.url };
     } catch (err: any) {
       const errorMessage = err?.message || 'Unknown PDF generation error';
@@ -243,6 +268,11 @@ export class PdfWorkerService implements OnModuleInit, OnModuleDestroy {
           });
 
           await this.pdfQueueService.pushToDeadLetterQueue(payload, errorMessage, job.attemptsMade + 1);
+
+          const failed = await this.prisma.invoice.findUnique({ where: { id: invoiceId }, select: { propertyId: true } });
+          if (failed) {
+            this.events.emitToProperty(failed.propertyId, 'invoice_failed', { invoiceId, bookingId, reason: errorMessage });
+          }
         } catch (dbErr: any) {
           this.logger.error(`Failed to record FAILED state in DB for Invoice ID ${invoiceId}:`, dbErr?.stack);
         }

@@ -1,10 +1,12 @@
 'use client';
 
-import React from 'react';
-import Image from 'next/image';
 import Strands from '@/components/ui/strands';
 import { useTranslation } from '@/lib/i18n';
-import { ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ShieldCheck,
+} from 'lucide-react';
+import Image from 'next/image';
+import React from 'react';
 
 export const AuthHeroBanner: React.FC = () => {
   const { t } = useTranslation();
@@ -69,7 +71,7 @@ export const AuthHeroBanner: React.FC = () => {
         </div>
         <div className="flex items-center gap-3 bg-white/10 p-3 rounded-2xl border border-white/20 backdrop-blur-md min-w-0 shadow-sm hover:border-emerald-400/40 transition">
           <div className="w-8 h-8 shrink-0 rounded-xl bg-emerald-400/25 border border-emerald-300/40 flex items-center justify-center text-emerald-200 font-bold text-xs shadow-inner">
-            <Sparkles className="w-4 h-4 text-emerald-300" />
+            <ShieldCheck className="w-4 h-4 text-emerald-300" />
           </div>
           <span className="text-xs font-semibold text-white leading-snug min-w-0 break-words">
             {t('automatedRecurringBillingFeature')}

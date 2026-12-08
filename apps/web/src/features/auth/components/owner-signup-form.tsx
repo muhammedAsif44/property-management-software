@@ -120,11 +120,11 @@ export const OwnerSignupForm: React.FC = () => {
   const activeError = validationError || error;
 
   return (
-    <div className="p-6 sm:p-9 md:p-10 animate-fade-in-up">
+    <div className="p-4 sm:p-6 md:p-7 animate-fade-in-up">
       <div className="max-w-2xl mx-auto">
         
         {/* Role Type Toggle */}
-        <div className="p-1.5 sm:p-2 rounded-2xl bg-[#13221b]/90 border border-[#1d3329] flex items-center mb-6 sm:mb-8 gap-2 shadow-lg backdrop-blur-md">
+        <div className="p-1 sm:p-1.5 rounded-2xl bg-[#13221b]/90 border border-[#1d3329] flex items-center mb-3.5 sm:mb-4 gap-1.5 shadow-md backdrop-blur-md">
           <button
             type="button"
             onClick={() => {
@@ -132,13 +132,13 @@ export const OwnerSignupForm: React.FC = () => {
               clearError();
               setValidationError(null);
             }}
-            className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 py-1.5 sm:py-2 px-3 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               signupType === 'OWNER'
-                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 border border-emerald-500'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 border border-emerald-500'
                 : 'text-emerald-200/70 hover:text-white hover:bg-[#182d22]'
             }`}
           >
-            <Building className="w-4 h-4" />
+            <Building className="w-3.5 h-3.5" />
             Register Property Company (Owner)
           </button>
 
@@ -149,28 +149,28 @@ export const OwnerSignupForm: React.FC = () => {
               clearError();
               setValidationError(null);
             }}
-            className={`flex-1 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 py-1.5 sm:py-2 px-3 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               signupType === 'STAFF'
-                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 border border-emerald-500'
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 border border-emerald-500'
                 : 'text-emerald-200/70 hover:text-white hover:bg-[#182d22]'
             }`}
           >
-            <Users className="w-4 h-4" />
+            <Users className="w-3.5 h-3.5" />
             Joining as Invited Staff?
           </button>
         </div>
 
         {/* Form Header */}
-        <div className="text-center mb-6 sm:mb-7 flex flex-col items-center">
-          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-extrabold tracking-wide uppercase border border-emerald-500/30 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+        <div className="text-center mb-3.5 sm:mb-4 flex flex-col items-center">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold tracking-wide uppercase border border-emerald-500/30 shadow-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
             {signupType === 'OWNER' ? 'Company Onboarding Portal' : 'Staff Member Registration'}
           </span>
 
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2.5">
+          <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1.5">
             {signupType === 'OWNER' ? 'Register Your Organization' : 'Staff Member Access'}
           </h2>
-          <p className="text-emerald-100/80 text-xs sm:text-sm mt-1.5 font-medium leading-relaxed max-w-md mx-auto">
+          <p className="text-emerald-100/80 text-xs mt-1 font-medium leading-relaxed max-w-md mx-auto">
             {signupType === 'OWNER'
               ? 'Set up your property management company on Orvyn PMS.'
               : 'Enter your invited email address to join your property team.'}
@@ -178,7 +178,7 @@ export const OwnerSignupForm: React.FC = () => {
         </div>
 
         {activeError && (
-          <div className="mb-4">
+          <div className="mb-3">
             <Alert
               type="error"
               message={activeError}
@@ -190,8 +190,8 @@ export const OwnerSignupForm: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+        <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
             {signupType === 'OWNER' ? (
               <>
                 <Input
@@ -236,7 +236,7 @@ export const OwnerSignupForm: React.FC = () => {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
             <Input
               label="Invited / Work Email *"
               type="email"
@@ -258,7 +258,7 @@ export const OwnerSignupForm: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
             <Input
               label="Create Password *"
               type="password"
@@ -283,8 +283,8 @@ export const OwnerSignupForm: React.FC = () => {
 
           {/* Password Strength Meter */}
           {formData.password && (
-            <div className="space-y-1 pt-1">
-              <div className="flex justify-between text-[11px] font-extrabold text-emerald-200">
+            <div className="space-y-1 pt-0.5">
+              <div className="flex justify-between text-[10px] font-extrabold text-emerald-200">
                 <span>Password Strength</span>
                 <span>
                   {passwordStrength === 1 && 'Weak'}
@@ -293,7 +293,7 @@ export const OwnerSignupForm: React.FC = () => {
                   {passwordStrength === 4 && 'Strong'}
                 </span>
               </div>
-              <div className="h-1.5 w-full bg-slate-100 dark:bg-[#16241e] rounded-full overflow-hidden flex gap-1">
+              <div className="h-1 w-full bg-slate-100 dark:bg-[#16241e] rounded-full overflow-hidden flex gap-1">
                 <div
                   className={`h-full transition-all duration-300 ${
                     passwordStrength >= 1 ? 'bg-red-500 w-1/4' : ''
@@ -319,9 +319,9 @@ export const OwnerSignupForm: React.FC = () => {
           )}
 
           {/* Info Card */}
-          <div className="p-3.5 rounded-xl bg-[#13281f] border border-emerald-500/40 text-emerald-100 text-xs flex items-start gap-2.5 shadow-md">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <p className="leading-snug text-[11px] font-semibold text-emerald-100">
+          <div className="p-2.5 sm:p-3 rounded-xl bg-[#13281f] border border-emerald-500/40 text-emerald-100 text-xs flex items-start gap-2 shadow-md">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+            <p className="leading-snug text-[10.5px] font-semibold text-emerald-100">
               {signupType === 'OWNER'
                 ? 'Owner registrations are set to PENDING status and require verification by a Super Admin before account activation.'
                 : 'Invited staff members receive instant APPROVED status upon registration and are logged in directly with 0 wait time!'}
@@ -331,14 +331,14 @@ export const OwnerSignupForm: React.FC = () => {
           <Button
             type="submit"
             isLoading={loading}
-            className="w-full h-11 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl shadow-xl shadow-emerald-600/30 transition-all flex items-center justify-center gap-2 text-sm mt-2 cursor-pointer"
+            icon={<ArrowRight className="w-4 h-4 shrink-0" />}
+            className="w-full h-10 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl shadow-lg shadow-emerald-600/30 transition-all text-xs sm:text-sm mt-1.5 cursor-pointer"
           >
-            <span>{signupType === 'OWNER' ? 'Submit Registration Request' : 'Complete Staff Registration'}</span>
-            <ArrowRight className="w-4 h-4" />
+            {signupType === 'OWNER' ? 'Submit Registration Request' : 'Complete Staff Registration'}
           </Button>
         </form>
 
-        <div className="mt-4 text-center">
+        <div className="mt-2.5 text-center">
           <p className="text-xs text-emerald-100/80 font-medium">
             Already have an account?{' '}
             <Link href="/login" className="font-extrabold text-emerald-400 hover:underline">

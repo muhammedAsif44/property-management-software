@@ -4,6 +4,8 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from '@/lib/i18n';
 import { useToast } from '@/components/ui/toast';
+import { addDaysISO } from '@/lib/dates';
+import { buildCalendarModel } from './build-calendar-model';
 import {
   ChevronDown,
   BedDouble,
@@ -22,7 +24,6 @@ import {
   FileText,
   CheckCircle2,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -42,12 +43,6 @@ export function formatStatusLabel(status: string): string {
   const cleaned = status.trim().toLowerCase().replace(/_/g, ' ');
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
-
-const addDays = (dateStr: string, days: number): string => {
-  const d = new Date(dateStr + 'T00:00:00');
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
-};
 
 /* ══════════════════════════════════════════════════════════════════════════
    2. TYPED DATA INTERFACES
@@ -70,6 +65,7 @@ export interface RoomUnit {
   roomTypeId: string;
   unitNumber: string;
   name?: string;
+  isOutOfOrder?: boolean;
 }
 
 export interface RoomType {
@@ -108,8 +104,8 @@ export interface MultiTenantBookingCalendarProps {
   roomTypes: RoomType[];
   rawBookings: RawBooking[];
   occupancyData?: Record<string, Record<string, { booked: number; total: number; outOfOrder: number; available: number; hasConflict: boolean }>>;
-  onBookingClick?: (booking: RawBooking) => void;
-  onCellClick?: (roomIdOrTypeId: string, date: string) => void;
+  /** rect: the tapped tile, so the page can anchor a quick preview to it. */
+  onBookingClick?: (booking: RawBooking, rect?: DOMRect) => void;
   onAddRoomClick?: (roomTypeId: string) => void;
   themeConfig?: Record<string, string>;
 }
@@ -124,7 +120,6 @@ export function MultiTenantBookingCalendar({
   rawBookings,
   occupancyData,
   onBookingClick,
-  onCellClick,
   onAddRoomClick,
   themeConfig,
 }: MultiTenantBookingCalendarProps) {
@@ -205,127 +200,15 @@ export function MultiTenantBookingCalendar({
     });
   }, [dates, todayDate]);
 
-  const cleanDate = (d: string) => (d ? String(d).split('T')[0] : '');
+  /* Where every stay is drawn. Category counts come from the server (occupancyData). */
+  const model = useMemo(
+    () => buildCalendarModel(roomTypes, dates, localBookings),
+    [roomTypes, dates, localBookings],
+  );
 
-  /* ── Compute Aggregate Occupancy Map per (roomTypeId, date) from localBookings ── */
-  const aggregateOccupancy = useMemo(() => {
-    const map: Record<string, Record<string, { bookedCount: number; guests: number; bookings: RawBooking[] }>> = {};
-
-    for (const rt of roomTypes) {
-      map[rt.id] = {};
-      for (const dStr of dates) {
-        // Find all bookings/holds/maintenance active on this specific date for this category
-        const matchingBookingsForDate = localBookings.filter((b) => {
-          const inStr = cleanDate(b.checkIn);
-          const outStr = cleanDate(b.checkOut);
-          if (!inStr) return false;
-
-          const isDateActive = outStr && inStr !== outStr
-            ? dStr >= inStr && dStr < outStr
-            : dStr === inStr;
-
-          if (!isDateActive) return false;
-
-          const belongsToCategory = b.roomTypeId === rt.id;
-          const belongsToRoom = rt.rooms.some(
-            (r) =>
-              r.id === b.roomId ||
-              r.unitNumber === b.roomId ||
-              String(r.unitNumber) === String(b.unitNumber) ||
-              String(r.id) === String(b.unitNumber)
-          );
-
-          return belongsToCategory || belongsToRoom;
-        });
-
-        // Count unique physical rooms occupied on this date
-        const occupiedRoomIds = new Set<string>();
-        let guestCount = 0;
-
-        matchingBookingsForDate.forEach((b) => {
-          const matchedRoom = rt.rooms.find(
-            (r) =>
-              r.id === b.roomId ||
-              r.unitNumber === b.roomId ||
-              String(r.unitNumber) === String(b.unitNumber)
-          );
-          if (matchedRoom) {
-            occupiedRoomIds.add(matchedRoom.id);
-          } else {
-            occupiedRoomIds.add(b.id);
-          }
-          guestCount += b.guestCount || 1;
-        });
-
-        map[rt.id][dStr] = {
-          bookedCount: occupiedRoomIds.size,
-          guests: guestCount,
-          bookings: matchingBookingsForDate,
-        };
-      }
-    }
-
-    return map;
-  }, [roomTypes, dates, localBookings]);
-
-  /* ── Compute Continuous Multi-Night Booking Spans per Room ─────────── */
-  const roomBookingSpans = useMemo(() => {
-    const map: Record<string, Record<string, { booking: RawBooking; spanDays: number; isStart: boolean } | { covered: boolean }>> = {};
-
-    for (const rt of roomTypes) {
-      const categoryBookings = localBookings.filter(
-        (b) => b.roomTypeId === rt.id || (!b.roomTypeId && rt.id === roomTypes[0]?.id)
-      );
-
-      rt.rooms.forEach((room, roomIdx) => {
-        map[room.id] = {};
-        
-        let roomBookings = categoryBookings.filter((b) => {
-          return (
-            b.roomId === room.id ||
-            b.roomId === room.unitNumber ||
-            String(b.roomId) === String(room.unitNumber)
-          );
-        });
-
-        if (roomBookings.length === 0) {
-          const unassigned = categoryBookings.filter(
-            (b) => !b.roomId || !rt.rooms.some((r) => r.id === b.roomId || r.unitNumber === b.roomId)
-          );
-          if (unassigned[roomIdx]) {
-            roomBookings = [unassigned[roomIdx]];
-          }
-        }
-
-        for (const b of roomBookings) {
-          const inStr = cleanDate(b.checkIn);
-          const outStr = cleanDate(b.checkOut);
-
-          let startIndex = dates.indexOf(inStr);
-          let endIndex = dates.indexOf(outStr);
-
-          if (startIndex === -1 && dates[0] && inStr < dates[0] && outStr > dates[0]) {
-            startIndex = 0;
-          }
-
-          if (startIndex !== -1) {
-            const actualEnd = endIndex !== -1 ? endIndex : dates.length;
-            const spanDays = Math.max(1, actualEnd - startIndex);
-
-            map[room.id][dates[startIndex]] = { booking: b, spanDays, isStart: true };
-
-            for (let i = startIndex + 1; i < actualEnd; i++) {
-              if (dates[i]) {
-                map[room.id][dates[i]] = { covered: true };
-              }
-            }
-          }
-        }
-      });
-    }
-
-    return map;
-  }, [roomTypes, dates, localBookings]);
+  /** First room of a type with no stay, hold or out-of-order flag on that night. */
+  const findFreeRoom = (rt: RoomType, date: string) =>
+    rt.rooms.find((r) => !r.isOutOfOrder && !model.units[r.id]?.[date]);
 
   /* ── Filtered Room Types via Search Query ──────────────────────────── */
   const filteredRoomTypes = useMemo(() => {
@@ -387,7 +270,6 @@ export function MultiTenantBookingCalendar({
   /* ── Helper for Booking Pill Styling Matching Reference ───────────── */
   const getBookingTileStyle = (booking: RawBooking) => {
     const st = (booking.status || '').toUpperCase();
-    const ch = (booking.channel || '').toUpperCase();
 
     if (st === 'CHECKED_IN') {
       return {
@@ -396,42 +278,21 @@ export function MultiTenantBookingCalendar({
         label: 'Checked-in',
       };
     }
-    if (st === 'DUE_OUT') {
-      return {
-        bg: 'bg-rose-50 dark:bg-rose-950/80 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200',
-        dot: 'bg-rose-600',
-        label: 'Due Out',
-      };
-    }
     if (st === 'MAINTENANCE' || st === 'OUT_OF_ORDER') {
       return {
-        bg: 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300',
+        bg: 'border-dashed bg-slate-100 dark:bg-slate-800 border-slate-400 dark:border-slate-600 text-slate-700 dark:text-slate-300',
         dot: 'bg-slate-500',
-        label: 'Maintenance',
+        label: 'Maintenance (this device only)',
       };
     }
-    if (st === 'BLOCKED' || st === 'HOLD' || st === 'ROOM_HOLD') {
+    if (st === 'BLOCKED') {
       return {
-        bg: 'bg-amber-50 dark:bg-amber-950/80 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200',
+        bg: 'border-dashed bg-amber-50 dark:bg-amber-950/80 border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200',
         dot: 'bg-amber-500',
-        label: 'On Hold / Blocked',
+        label: 'Hold (this device only)',
       };
     }
-    if (ch.includes('OTA') || ch.includes('BOOKING') || ch.includes('AGODA')) {
-      return {
-        bg: 'bg-amber-50 dark:bg-amber-950/80 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200',
-        dot: 'bg-amber-500',
-        label: 'OTA Booking',
-      };
-    }
-    if (ch.includes('CHANNEL')) {
-      return {
-        bg: 'bg-purple-50 dark:bg-purple-950/80 border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200',
-        dot: 'bg-purple-600',
-        label: 'Channel Booking',
-      };
-    }
-    // Default confirmed pre-stay
+    // Confirmed pre-stay
     return {
       bg: 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200',
       dot: 'bg-emerald-600',
@@ -536,7 +397,7 @@ export function MultiTenantBookingCalendar({
       return;
     }
 
-    onBookingClick?.(booking);
+    onBookingClick?.(booking, e.currentTarget.getBoundingClientRect());
   };
 
   /* ── Actions: Block Room / Hold ── */
@@ -551,10 +412,7 @@ export function MultiTenantBookingCalendar({
       // Pick first available room unit for category hold
       const rt = roomTypes.find((r) => r.id === actionMenu.roomTypeId);
       if (rt && rt.rooms.length > 0) {
-        const bookedRoomIds = localBookings
-          .filter((b) => b.roomTypeId === rt.id && b.checkIn === actionMenu.date)
-          .map((b) => b.roomId);
-        const availRoom = rt.rooms.find((r) => !bookedRoomIds.includes(r.id) && !bookedRoomIds.includes(r.unitNumber));
+        const availRoom = findFreeRoom(rt, actionMenu.date);
         if (availRoom) {
           targetRoomId = availRoom.id;
           targetUnitNumber = availRoom.unitNumber;
@@ -579,15 +437,12 @@ export function MultiTenantBookingCalendar({
       roomTypeId: actionMenu.roomTypeId,
       guestName: `Room ${targetUnitNumber || ''} (Hold)`,
       checkIn: actionMenu.date,
-      checkOut: addDays(actionMenu.date, 1),
+      checkOut: addDaysISO(actionMenu.date, 1),
       channel: 'direct',
       status: 'BLOCKED',
     };
 
-    setLocalBookings((prev) => [
-      ...prev.filter((b) => !(b.roomId === targetRoomId && b.checkIn === actionMenu.date)),
-      newHold,
-    ]);
+    setLocalBookings((prev) => [...prev, newHold]);
 
     const targetName = targetUnitNumber ? `Room ${targetUnitNumber}` : actionMenu.title;
     toast.success(`${targetName} is now placed on hold for ${actionMenu.formattedDate}.`, 'Room Blocked / Held');
@@ -604,10 +459,7 @@ export function MultiTenantBookingCalendar({
     if (!targetRoomId) {
       const rt = roomTypes.find((r) => r.id === actionMenu.roomTypeId);
       if (rt && rt.rooms.length > 0) {
-        const bookedRoomIds = localBookings
-          .filter((b) => b.roomTypeId === rt.id && b.checkIn === actionMenu.date)
-          .map((b) => b.roomId);
-        const availRoom = rt.rooms.find((r) => !bookedRoomIds.includes(r.id) && !bookedRoomIds.includes(r.unitNumber));
+        const availRoom = findFreeRoom(rt, actionMenu.date);
         if (availRoom) {
           targetRoomId = availRoom.id;
           targetUnitNumber = availRoom.unitNumber;
@@ -632,15 +484,12 @@ export function MultiTenantBookingCalendar({
       roomTypeId: actionMenu.roomTypeId,
       guestName: `Room ${targetUnitNumber || ''} (Maintenance)`,
       checkIn: actionMenu.date,
-      checkOut: addDays(actionMenu.date, 1),
+      checkOut: addDaysISO(actionMenu.date, 1),
       channel: 'direct',
       status: 'MAINTENANCE',
     };
 
-    setLocalBookings((prev) => [
-      ...prev.filter((b) => !(b.roomId === targetRoomId && b.checkIn === actionMenu.date)),
-      newMaint,
-    ]);
+    setLocalBookings((prev) => [...prev, newMaint]);
 
     const targetName = targetUnitNumber ? `Room ${targetUnitNumber}` : actionMenu.title;
     toast.success(`${targetName} is now marked for maintenance on ${actionMenu.formattedDate}.`, 'Maintenance Flagged');
@@ -672,38 +521,20 @@ export function MultiTenantBookingCalendar({
          4. TOP STATUS SWATCH LEGEND & SEARCH STRIP (Matching Reference)
          ══════════════════════════════════════════════════════════════════ */}
       <div className="px-4 py-3 bg-slate-50/90 dark:bg-slate-850/90 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4 flex-wrap text-xs">
-        {/* Left Side: Status Dot Legend */}
-        <div className="flex items-center gap-3.5 flex-wrap text-[11px] font-medium text-slate-600 dark:text-slate-400">
-          <div className="flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
-            <span>Available</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
-            <span>Checked-in</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-slate-800 dark:bg-slate-300 shrink-0" />
-            <span>Confirmed</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-            <span>Due Out (100% Occupied)</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-            <span>On Hold / Blocked</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
-            <span>Maintenance</span>
-          </div>
-        </div>
+        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+          {[
+            ['Confirmed', 'bg-emerald-600'],
+            ['Checked in', 'bg-blue-600'],
+            ['No room yet', 'border border-dashed border-amber-500'],
+            ['Hold', 'bg-amber-500'],
+            ['Out of order', 'bg-slate-500'],
+          ].map(([label, swatch]) => (
+            <li key={label} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-sm ${swatch}`} />
+              {label}
+            </li>
+          ))}
+        </ul>
 
         {/* Right Side: Search + Filter Controls */}
         <div className="flex items-center gap-2">
@@ -713,7 +544,8 @@ export function MultiTenantBookingCalendar({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search room or category..."
+              placeholder="Search room or type"
+              aria-label="Search room or room type"
               className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-600"
             />
           </div>
@@ -721,10 +553,10 @@ export function MultiTenantBookingCalendar({
           <button
             onClick={toggleAllCategories}
             className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
-            title="Filters & Toggle All"
+            title="Open or close all room types"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden sm:inline">Filters</span>
+            <span className="hidden sm:inline">{roomTypes.every((rt) => expandedCategories[rt.id]) ? 'Collapse all' : 'Expand all'}</span>
           </button>
         </div>
       </div>
@@ -739,8 +571,8 @@ export function MultiTenantBookingCalendar({
           <thead className="sticky top-0 z-30 bg-slate-50 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800">
             <tr>
               {/* Sticky Top-Left Corner Cell: Room Category / Unit */}
-              <th className="sticky left-0 top-0 z-40 bg-slate-50 dark:bg-slate-850 px-4 py-3 min-w-[220px] max-w-[220px] border-r border-b border-slate-200 dark:border-slate-800 font-bold text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider shadow-[2px_0_6px_-2px_rgba(0,0,0,0.06)]">
-                ROOM CATEGORY / UNIT
+              <th className="sticky left-0 top-0 z-40 bg-slate-50 dark:bg-slate-850 px-4 py-3 min-w-[220px] max-w-[220px] border-r border-b border-slate-200 dark:border-slate-800 font-semibold text-xs text-slate-500 dark:text-slate-400 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.06)]">
+                Room
               </th>
 
               {/* Day Header Cells */}
@@ -807,7 +639,7 @@ export function MultiTenantBookingCalendar({
                                 {rt.name}
                               </span>
                               <span className="text-[10px] text-slate-400 font-medium block truncate">
-                                {rt.level || 'Level 1'} • {rt.totalUnits || rt.rooms.length} Rooms
+                                {rt.totalUnits || rt.rooms.length} Rooms
                               </span>
                             </div>
                           </div>
@@ -829,64 +661,41 @@ export function MultiTenantBookingCalendar({
 
                       {/* ── Category Availability Summary Cells (Opens Action Popover) ── */}
                       {dayHeaders.map((h) => {
-                        const occ = aggregateOccupancy[rt.id]?.[h.date] || { bookedCount: 0, guests: 0 };
-                        const booked = occ.bookedCount;
-                        const total = rt.totalUnits || rt.rooms.length || 1;
-                        const avail = Math.max(0, total - booked);
+                        const occ = occupancyData?.[rt.id]?.[h.date];
+                        const booked = occ?.booked ?? 0;
+                        const total = occ?.total ?? rt.totalUnits;
+                        const avail = occ?.available ?? total;
 
-                        // Visual styling based on availability ratio
-                        let cellStyle = {
-                          container: 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/30 hover:bg-emerald-100/50 hover:border-emerald-200',
-                          countColor: 'text-[#0B6E4F] dark:text-emerald-400',
-                          labelColor: 'text-[#0B6E4F]/80 dark:text-emerald-400/80',
-                          label: 'Available',
-                        };
-
-                        if (avail === 0) {
-                          cellStyle = {
-                            container: 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200/50 dark:border-rose-900/30 hover:bg-rose-100/50 hover:border-rose-300',
-                            countColor: 'text-rose-700 dark:text-rose-400',
-                            labelColor: 'text-rose-700/80 dark:text-rose-400/80',
-                            label: 'Available',
-                          };
-                        } else if (avail === 1 && total > 1) {
-                          cellStyle = {
-                            container: 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-200/50 dark:border-amber-900/30 hover:bg-amber-100/50 hover:border-amber-300',
-                            countColor: 'text-amber-800 dark:text-amber-400',
-                            labelColor: 'text-amber-800/80 dark:text-amber-400/80',
-                            label: 'Available',
-                          };
-                        } else if (avail < total) {
-                          cellStyle = {
-                            container: 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-200/60 dark:border-emerald-900/40 hover:bg-emerald-100/60 hover:border-emerald-300',
-                            countColor: 'text-[#0B6E4F] dark:text-emerald-400',
-                            labelColor: 'text-[#0B6E4F]/80 dark:text-emerald-400/80',
-                            label: 'Available',
-                          };
-                        }
+                        // Overbooked: more bookings than rooms of this type on this date (computed by the server).
+                        const conflict = occ?.hasConflict ?? false;
+                        const full = !conflict && avail === 0;
+                        const low = !conflict && !full && avail === 1 && total > 1;
 
                         return (
                           <td
                             key={h.date}
-                            className="p-1 border-b border-r border-slate-100 dark:border-slate-800 text-center align-middle"
+                            className="border-b border-r border-slate-100 dark:border-slate-800 p-1 text-center align-middle"
                           >
                             <button
                               type="button"
-                              onClick={(e) =>
-                                handleCategorySummaryClick(e, rt, h.date, avail, booked, total)
+                              onClick={(e) => handleCategorySummaryClick(e, rt, h.date, avail, booked, total)}
+                              aria-label={
+                                conflict
+                                  ? `${rt.name}, ${h.date}: overbooked, ${booked} bookings for ${total} rooms`
+                                  : `${rt.name}, ${h.date}: ${avail} of ${total} rooms free`
                               }
-                              className={`w-full h-10 rounded-lg p-1 flex flex-col items-center justify-center transition-all border cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500/30 ${cellStyle.container}`}
-                              title={`Click for availability options: ${rt.name} on ${h.date}`}
+                              title={conflict ? `Overbooked: ${booked} bookings for ${total} rooms` : undefined}
+                              className={`h-9 w-full cursor-pointer rounded-md text-xs font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                                conflict
+                                  ? 'bg-rose-600 text-white ring-2 ring-inset ring-rose-300 dark:ring-rose-800'
+                                  : full
+                                  ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                                  : low
+                                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
                             >
-                              {/* Line 1: Available / Total (e.g. 3/3, 2/3, 1/3, 0/3) */}
-                              <span className={`text-[12px] font-black leading-tight tracking-tight ${cellStyle.countColor}`}>
-                                {avail}/{total}
-                              </span>
-
-                              {/* Line 2: Available label */}
-                              <span className={`text-[10px] font-medium leading-none mt-0.5 ${cellStyle.labelColor}`}>
-                                {cellStyle.label}
-                              </span>
+                              {conflict ? `Over by ${Math.max(1, booked - total)}` : full ? 'Full' : `${avail} free`}
                             </button>
                           </td>
                         );
@@ -904,22 +713,21 @@ export function MultiTenantBookingCalendar({
                             {/* Sticky Room Number Column with Bullet Dot */}
                             <td className="sticky left-0 bg-slate-50 dark:bg-slate-850 z-20 pl-7 pr-4 py-2 border-b border-r border-slate-200/90 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 shadow-[2px_0_6px_-2px_rgba(0,0,0,0.06)]">
                               <div className="flex items-center gap-2 truncate">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
-                                <span className="truncate">{room.unitNumber}</span>
+                                <span className="truncate">Room {room.unitNumber}</span>
                               </div>
                             </td>
 
                             {dayHeaders.map((h) => {
-                              const spanInfo = roomBookingSpans[room.id]?.[h.date];
+                              const cell = model.units[room.id]?.[h.date];
 
                               // Skip rendering if covered by a multi-night span
-                              if (spanInfo && 'covered' in spanInfo && spanInfo.covered) {
+                              if (cell?.covered) {
                                 return null;
                               }
 
-                              // If this cell is the start of a reservation (Confirmed, Checked-in, Due Out, Maintenance, Blocked, etc.)
-                              if (spanInfo && 'isStart' in spanInfo && spanInfo.isStart) {
-                                const { booking, spanDays } = spanInfo;
+                              // If this cell is the start of a reservation, hold or maintenance block
+                              if (cell) {
+                                const { booking, nights: spanDays } = cell;
                                 const formattedGuestName = formatGuestName(booking.guestName);
                                 const tileStyle = getBookingTileStyle(booking);
 
@@ -950,23 +758,77 @@ export function MultiTenantBookingCalendar({
                                 );
                               }
 
-                              // Available Room Cell (Opens Contextual Action Popover)
+                              if (room.isOutOfOrder) {
+                                return (
+                                  <td
+                                    key={h.date}
+                                    className="p-1 border-b border-r border-slate-100 dark:border-slate-800 align-middle"
+                                  >
+                                    <div className="w-full h-9 rounded-lg flex items-center justify-center gap-1 border border-slate-300 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,rgba(100,116,139,0.18)_4px,rgba(100,116,139,0.18)_8px)]">
+                                      <Wrench className="w-3 h-3" aria-hidden="true" />
+                                      <span>Out of order</span>
+                                    </div>
+                                  </td>
+                                );
+                              }
+
+                              // Free room: stays blank until hovered or focused, so bookings stand out.
                               return (
                                 <td
                                   key={h.date}
-                                  className="p-1 border-b border-r border-slate-100 dark:border-slate-800 text-center align-middle"
+                                  className={`border-b border-r border-slate-100 dark:border-slate-800 p-1 align-middle ${
+                                    h.isToday
+                                      ? 'bg-emerald-50/60 dark:bg-emerald-950/30'
+                                      : h.isWeekend
+                                      ? 'bg-slate-50 dark:bg-slate-800/30'
+                                      : ''
+                                  }`}
                                 >
                                   <button
+                                    type="button"
                                     onClick={(e) => handleRoomUnitClick(e, rt, room, h.date)}
-                                    className="w-full h-9 rounded-lg px-2 flex items-center justify-between bg-emerald-50/50 hover:bg-emerald-100/90 dark:bg-emerald-950/25 dark:hover:bg-emerald-900/50 text-[#0B6E4F] dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/40 hover:border-emerald-300 text-xs font-semibold cursor-pointer transition-all group shadow-2xs hover:shadow-xs active:scale-98"
-                                    title={`Click for options: Room ${room.unitNumber} on ${h.date}`}
+                                    aria-label={`Room ${room.unitNumber} is free on ${h.date}. Options`}
+                                    className="group flex h-9 w-full cursor-pointer items-center justify-center rounded-md border border-transparent hover:border-dashed hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                   >
-                                    <span className="text-[11px] font-bold text-[#0B6E4F] dark:text-emerald-400">
-                                      Available
-                                    </span>
-                                    <div className="w-4 h-4 rounded-md bg-emerald-100/70 dark:bg-emerald-900/50 group-hover:bg-emerald-600 group-hover:text-white text-[#0B6E4F] dark:text-emerald-300 flex items-center justify-center transition-all shrink-0">
-                                      <Plus className="w-2.5 h-2.5 transition-transform group-hover:scale-110" />
-                                    </div>
+                                    <Plus
+                                      aria-hidden="true"
+                                      className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+                                    />
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+
+                        {/* Stays with no room (or a clashing room) */}
+                        {(model.unassigned[rt.id] ?? []).map((lane, laneIdx) => (
+                          <tr key={`${rt.id}-unassigned-${laneIdx}`} className="bg-amber-50/30 dark:bg-amber-950/10">
+                            <td className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-850 pl-7 pr-4 py-2 border-b border-r border-slate-200/90 dark:border-slate-800 text-xs font-bold text-amber-800 dark:text-amber-300">
+                              Unassigned
+                            </td>
+                            {dayHeaders.map((h) => {
+                              const cell = lane[h.date];
+                              if (cell?.covered) return null;
+                              if (!cell) {
+                                return (
+                                  <td key={h.date} className="border-b border-r border-slate-100 dark:border-slate-800" />
+                                );
+                              }
+                              const name = formatGuestName(cell.booking.guestName);
+                              return (
+                                <td
+                                  key={h.date}
+                                  colSpan={cell.nights}
+                                  className="p-1 border-b border-r border-slate-100 dark:border-slate-800 align-middle"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleBookingTileClick(e, cell.booking)}
+                                    className="w-full h-9 rounded-lg px-2 border border-dashed border-amber-500 text-left text-[11px] font-bold text-amber-900 dark:text-amber-200 truncate cursor-pointer hover:bg-amber-100/60 dark:hover:bg-amber-900/30"
+                                    title={`${name} | ${cell.booking.checkIn} to ${cell.booking.checkOut} | no room assigned`}
+                                  >
+                                    {name}
                                   </button>
                                 </td>
                               );
@@ -1000,6 +862,7 @@ export function MultiTenantBookingCalendar({
       {/* ══════════════════════════════════════════════════════════════════
          6. BOTTOM FOOTER PAGINATION & PROPERTY TIME BAR
          ══════════════════════════════════════════════════════════════════ */}
+      {totalPhysicalRooms > 25 && (
       <div className="px-4 py-2.5 bg-slate-50/90 dark:bg-slate-850/90 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4 flex-wrap text-xs text-slate-500 dark:text-slate-400 font-medium">
         {/* Left: Property timezone indicator */}
         <div className="flex items-center gap-1.5">
@@ -1086,6 +949,7 @@ export function MultiTenantBookingCalendar({
           </select>
         </div>
       </div>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════
          7. CONTEXTUAL AVAILABILITY INFORMATION & DYNAMIC ACTION POPOVER
@@ -1191,7 +1055,7 @@ export function MultiTenantBookingCalendar({
             {/* 1. Create Booking (Explicit Action) */}
             <button
               onClick={() => {
-                const nextDay = addDays(actionMenu.date, 1);
+                const nextDay = addDaysISO(actionMenu.date, 1);
                 const unitParams = actionMenu.unitNumber
                   ? `&roomUnitId=${actionMenu.roomUnitId}&unitNumber=${actionMenu.unitNumber}`
                   : '';

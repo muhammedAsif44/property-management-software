@@ -81,6 +81,10 @@ class HttpClient {
     return this.request<T>(endpoint, { ...options, method: 'POST', body });
   }
 
+  public put<T>(endpoint: string, body?: any, options?: RequestOptions): Promise<T> {
+    return this.request<T>(endpoint, { ...options, method: 'PUT', body });
+  }
+
   public patch<T>(endpoint: string, body?: any, options?: RequestOptions): Promise<T> {
     return this.request<T>(endpoint, { ...options, method: 'PATCH', body });
   }
@@ -89,19 +93,35 @@ class HttpClient {
     return this.request<T>(endpoint, { ...options, method: 'DELETE' });
   }
 
-  public async downloadFile(endpoint: string, filename: string): Promise<void> {
+  /** Download a file. With `body`, the request is a JSON POST (e.g. rendering an unsaved design). */
+  public async downloadFile(endpoint: string, filename: string, body?: unknown): Promise<void> {
     const separator = endpoint.includes('?') ? '&' : '?';
     const cacheBustedEndpoint = `${endpoint}${separator}_t=${Date.now()}`;
     const url = `${this.baseUrl}${cacheBustedEndpoint.startsWith('/') ? cacheBustedEndpoint : `/${cacheBustedEndpoint}`}`;
     try {
       const response = await fetch(url, {
-        method: 'GET',
+        method: body === undefined ? 'GET' : 'POST',
         credentials: 'include',
         cache: 'no-store',
+        ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       });
 
       if (!response.ok) {
-        throw new ApiError(`Download failed with status ${response.status}`, response.status);
+        // Show the server's reason (Nest sends JSON errors), not just the status code.
+        let reason = '';
+        try {
+          const body = await response.json();
+          reason = Array.isArray(body?.message) ? body.message.join(', ') : body?.message || '';
+        } catch {
+          /* not JSON */
+        }
+        const fallback =
+          response.status === 401
+            ? 'Your session ended. Sign in again, then download.'
+            : response.status === 404
+              ? 'This invoice no longer exists.'
+              : 'The PDF could not be made right now. Try again in a moment.';
+        throw new ApiError(reason || fallback, response.status);
       }
 
       const rawBlob = await response.blob();

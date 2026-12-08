@@ -1,11 +1,18 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { FileText, Download, X, Loader2, Send, CheckCircle2, Building2, Share2, Printer, ExternalLink } from 'lucide-react';
+import { FileText, Download, X, Loader2, Send, CheckCircle2, Building2, Share2, Printer, ExternalLink, MessageCircle } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 import { useToast } from '@/components/ui/toast';
 import { useQueryClient } from '@tanstack/react-query';
-import { invoiceService } from '../services/invoice.service';
+import { invoiceService, InvoiceMode } from '../services/invoice.service';
+
+/** wa.me needs digits with country code. Ten-digit Indian numbers get 91 in front. */
+function whatsappNumber(phone?: string | null): string | null {
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  if (!digits) return null;
+  return digits.length === 10 ? `91${digits}` : digits;
+}
 import { useIssueInvoiceMutation } from '../api/use-invoices';
 import { calculateTac } from '@/lib/utils/financial-math';
 
@@ -31,7 +38,40 @@ export function InvoicePreviewModal({
   const [isDownloading, setIsDownloading] = useState(false);
 
   const issueMutation = useIssueInvoiceMutation(bookingId);
-  const existingInvoice = bookingData?.invoices?.[0];
+  const isCancelled = String(bookingData?.status ?? '').toUpperCase() === 'CANCELLED';
+  // Cancelled bookings get a cancellation invoice; otherwise the guest/agency toggle decides.
+  const mode: InvoiceMode = isCancelled ? 'CANCELLATION' : isAgency ? 'AGENCY' : 'GUEST';
+  const invoices: any[] = bookingData?.invoices ?? [];
+  const existingInvoice = invoices.find((inv) =>
+    mode === 'CANCELLATION'
+      ? inv.type === 'CANCELLATION'
+      : inv.type !== 'CANCELLATION' && !!inv.isAgencyMode === (mode === 'AGENCY'),
+  );
+
+  const shareText = existingInvoice?.pdfUrl
+    ? `Invoice ${existingInvoice.invoiceNumber} from ${bookingData?.property?.name ?? 'us'}: ${existingInvoice.pdfUrl}`
+    : '';
+
+  const handleWhatsApp = () => {
+    if (!existingInvoice?.pdfUrl) return;
+    const number = whatsappNumber(bookingData?.guest?.phone);
+    const url = `https://wa.me/${number ?? ''}?text=${encodeURIComponent(shareText)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShare = async () => {
+    if (!existingInvoice?.pdfUrl) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: `Invoice ${existingInvoice.invoiceNumber}`, text: shareText, url: existingInvoice.pdfUrl });
+      } catch {
+        // Share sheet closed: nothing to do.
+      }
+      return;
+    }
+    await navigator.clipboard.writeText(existingInvoice.pdfUrl);
+    toast.success('Invoice link copied.', 'Link copied');
+  };
 
   const handlePrintPdf = () => {
     if (!previewHtml) {
@@ -90,11 +130,10 @@ export function InvoicePreviewModal({
     if (!existingInvoice) return;
     try {
       setIsDownloading(true);
-      toast.info('Fetching your PDF document...', 'Downloading');
       await invoiceService.downloadInvoice(existingInvoice.id, existingInvoice.invoiceNumber || 'INV-FINAL');
-      toast.success('Invoice PDF generated successfully!', 'Downloaded');
+      toast.success('The PDF is in your downloads.', 'Downloaded');
     } catch (err: any) {
-      toast.error('Failed to download invoice PDF.', 'Error');
+      toast.error(err?.message || 'The PDF could not be downloaded.', 'Download failed');
     } finally {
       setIsDownloading(false);
     }
@@ -102,10 +141,11 @@ export function InvoicePreviewModal({
 
   // Auto-poll bookings query every 2.5s while invoice PDF is GENERATING in background
   useEffect(() => {
-    if (isOpen && existingInvoice?.status === 'GENERATING') {
+    // Fallback only: the 'invoice_ready' socket event normally refreshes this as soon as the PDF exists.
+    if (isOpen && (existingInvoice?.status === 'GENERATING' || existingInvoice?.status === 'QUEUED')) {
       const timer = setInterval(() => {
         queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      }, 2500);
+      }, 5000);
       return () => clearInterval(timer);
     }
   }, [isOpen, existingInvoice?.status, queryClient]);
@@ -514,24 +554,38 @@ export function InvoicePreviewModal({
             </button>
 
             {(() => {
-              const existingInvoice = bookingData?.invoices?.[0];
               const hasInvoice = !!existingInvoice;
 
               if (hasInvoice) {
                 return (
                   <div className="flex items-center gap-2">
+                    {(existingInvoice.status === 'QUEUED' || existingInvoice.status === 'GENERATING') && (
+                      <span role="status" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        {existingInvoice.status === 'QUEUED' ? 'PDF queued' : 'Making PDF'}
+                      </span>
+                    )}
                     {existingInvoice.pdfUrl && (
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(existingInvoice.pdfUrl);
-                          toast.success('Invoice CDN link copied to clipboard!', 'Link Copied');
-                        }}
-                        className="px-4 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer"
-                        title="Copy CDN Link"
-                      >
-                        <Share2 className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
-                        <span>Share Link</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleWhatsApp}
+                          className="px-4 py-2.5 rounded-full bg-[#25D366]/15 hover:bg-[#25D366]/25 text-emerald-900 dark:text-emerald-200 text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer"
+                          title={bookingData?.guest?.phone ? `Send to ${bookingData.guest.phone} on WhatsApp` : 'Send on WhatsApp'}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>WhatsApp</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleShare}
+                          className="px-4 py-2.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer"
+                          title="Share with another app, or copy the link"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+                          <span>Share</span>
+                        </button>
+                      </>
                     )}
 
                     <button
@@ -562,7 +616,7 @@ export function InvoicePreviewModal({
               return (
                 <button
                   onClick={() => {
-                    issueMutation.mutate(undefined, {
+                    issueMutation.mutate(mode, {
                       onSuccess: () => onClose(),
                     });
                   }}
@@ -578,7 +632,7 @@ export function InvoicePreviewModal({
                   ) : (
                     <Send className="w-4 h-4" />
                   )}
-                  <span>{isAgency ? 'Issue Agency Invoice' : t('issueInvoice')}</span>
+                  <span>{mode === 'CANCELLATION' ? 'Issue cancellation invoice' : isAgency ? 'Issue Agency Invoice' : t('issueInvoice')}</span>
                 </button>
               );
             })()}

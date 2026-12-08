@@ -4,7 +4,8 @@ import React, { useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { format } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
+import { todayISO } from '@/lib/dates';
 import { usePropertyStore, useActivePropertyQuery, useMyPropertiesQuery } from '@/features/properties';
 import { authService } from '@/features/auth';
 import { AppShell } from '@/components/app-shell';
@@ -30,12 +31,10 @@ import {
   AlertTriangle,
   Calendar as CalendarIcon,
   Plus,
-  Sparkles,
 } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme/theme-context';
 import { formatDisplayName } from '@/lib/utils';
-import { SplitFlapText } from '@/components/ui/split-flap-text';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -88,7 +87,7 @@ export default function DashboardPage() {
   // Live bookings for upcoming arrivals and activity stream
   const { data: bookingsData, isLoading: bookingsLoading } = useBookingsQuery({
     propertyId: activeProperty?.id,
-    limit: 20,
+    limit: 100,
   });
 
   // Fallback active property initialization
@@ -118,231 +117,74 @@ export default function DashboardPage() {
     }
   }, [isHousekeeper, router]);
 
-  // ─── 1. Room Status Breakdown ───
+  // Every number here comes from the server. Empty means empty.
+  const bookings: any[] = useMemo(
+    () => bookingsData?.bookings || (Array.isArray(bookingsData) ? bookingsData : []),
+    [bookingsData],
+  );
+
   const roomStatusBreakdown = useMemo(() => {
-    const units = housekeepingData?.units || (Array.isArray(housekeepingData) ? housekeepingData : []);
-    
-    if (units.length > 0) {
-      let occupied = 0;
-      let available = 0;
-      let outOfOrder = 0;
-      let maintenance = 0;
-
-      units.forEach((u: any) => {
-        if (u.occupancyStatus === 'OCCUPIED') {
-          occupied += 1;
-        } else if (u.status === 'OUT_OF_ORDER') {
-          outOfOrder += 1;
-        } else if (u.status === 'DIRTY') {
-          maintenance += 1;
-        } else {
-          available += 1;
-        }
-      });
-
-      return {
-        totalRooms: units.length,
-        occupied,
-        available,
-        outOfOrder,
-        maintenance,
-      };
+    const raw = housekeepingData as any;
+    // The API wraps the list in `data`.
+    const units: any[] = raw?.units || raw?.data?.units || [];
+    const counts = { totalRooms: units.length, occupied: 0, available: 0, outOfOrder: 0, maintenance: 0 };
+    for (const u of units) {
+      if (u.bookings?.[0]?.status === 'CHECKED_IN') counts.occupied += 1;
+      else if (u.cleanlinessStatus === 'OUT_OF_ORDER') counts.outOfOrder += 1;
+      else if (u.cleanlinessStatus === 'DIRTY') counts.maintenance += 1;
+      else counts.available += 1;
     }
+    return counts;
+  }, [housekeepingData]);
 
-    // Fallback based on analytics metrics
-    const total = analyticsData?.metrics?.totalRooms || 200;
-    const occ = analyticsData?.metrics?.occupiedRooms || 136;
-    const remaining = Math.max(0, total - occ);
-    const ooo = Math.min(8, Math.floor(remaining * 0.1));
-    const maint = Math.min(8, Math.floor(remaining * 0.1));
-    const avail = Math.max(0, remaining - ooo - maint);
-
-    return {
-      totalRooms: total,
-      occupied: occ,
-      available: avail,
-      outOfOrder: ooo,
-      maintenance: maint,
-    };
-  }, [housekeepingData, analyticsData]);
-
-  // ─── 2. Upcoming Arrivals List ───
   const arrivalsList: UpcomingArrivalItem[] = useMemo(() => {
-    const allBookings = bookingsData?.bookings || (Array.isArray(bookingsData) ? bookingsData : []);
+    const today = todayISO();
+    return bookings
+      .filter((b) => b.status === 'CONFIRMED' && String(b.checkInDate).slice(0, 10) >= today)
+      .sort((a, b) => String(a.checkInDate).localeCompare(String(b.checkInDate)))
+      .slice(0, 5)
+      .map((b) => ({
+        id: b.id,
+        guestName: b.guest?.fullName || b.guestName || 'Guest',
+        phone: b.guest?.phone || '',
+        roomType: b.roomType?.name || '',
+        unitNumber: b.roomUnit?.unitNumber || undefined,
+        checkInDate: b.checkInDate,
+        nights: Math.max(1, Math.round((Date.parse(b.checkOutDate) - Date.parse(b.checkInDate)) / 86400000)),
+        channel: b.channel,
+        status: 'Confirmed',
+      }));
+  }, [bookings]);
 
-    if (allBookings.length > 0) {
-      return allBookings
-        .filter((b: any) => b.status === 'CONFIRMED' || b.status === 'CHECKED_IN')
+  const activitiesList: RecentActivityItem[] = useMemo(
+    () =>
+      [...bookings]
+        .sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)))
         .slice(0, 5)
-        .map((b: any) => {
-          const checkIn = b.checkInDate ? new Date(b.checkInDate) : new Date();
-          const checkOut = b.checkOutDate ? new Date(b.checkOutDate) : new Date();
-          const diffDays = Math.max(
-            1,
-            Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24))
-          );
-
+        .map((b) => {
+          const room = b.roomType?.name || 'a room';
+          const type = b.status === 'CHECKED_IN' ? 'CHECK_IN' : b.status === 'CHECKED_OUT' ? 'CHECK_OUT' : 'BOOKING';
+          const title =
+            type === 'CHECK_IN' ? `Checked in, ${room}` : type === 'CHECK_OUT' ? `Checked out, ${room}` : `Booking, ${room}`;
           return {
             id: b.id,
-            guestName: b.guest?.fullName || b.guestName || 'Guest',
-            phone: b.guest?.phone || b.phone || '',
-            roomType: b.roomType?.name || b.roomCategory || 'Standard Room',
-            unitNumber: b.unitNumber || b.roomNumber || undefined,
-            checkInDate: b.checkInDate || new Date().toISOString(),
-            checkInTime: '02:00 PM',
-            nights: diffDays,
-            channel: b.channel || 'Direct',
-            status: b.status === 'CHECKED_IN' ? 'Checked In' : 'Confirmed',
-          };
-        });
-    }
+            type,
+            title,
+            subtitle: b.guest?.fullName || 'Guest',
+            timeAgo: formatDistanceToNow(new Date(b.updatedAt || b.createdAt), { addSuffix: true }),
+          } as RecentActivityItem;
+        }),
+    [bookings],
+  );
 
-    if (analyticsData?.recentBookings && analyticsData.recentBookings.length > 0) {
-      return analyticsData.recentBookings.slice(0, 5).map((b) => ({
-        id: b.id,
-        guestName: b.guest?.fullName || 'Guest',
-        phone: b.guest?.phone || undefined,
-        roomType: b.roomType?.name || 'Deluxe Room',
-        checkInDate: b.checkInDate,
-        checkInTime: '02:00 PM',
-        nights: 2,
-        channel: b.channel || 'Direct',
-        status: b.status === 'CHECKED_IN' ? 'Checked In' : 'Confirmed',
-      }));
-    }
-
-    // Default clean preview data matching reference
-    return [
-      {
-        id: 'arr-1',
-        guestName: 'Liam Smith',
-        phone: '+1 202-555-0143',
-        roomType: 'Deluxe Ocean View',
-        unitNumber: '101',
-        checkInDate: new Date().toISOString(),
-        checkInTime: '02:00 PM',
-        nights: 2,
-        channel: 'Direct',
-        status: 'Checked In',
-      },
-      {
-        id: 'arr-2',
-        guestName: 'Emma Watson',
-        phone: '+44 7700 900077',
-        roomType: 'Premium Sea View',
-        unitNumber: '202',
-        checkInDate: new Date().toISOString(),
-        checkInTime: '03:00 PM',
-        nights: 3,
-        channel: 'Booking.com',
-        status: 'Confirmed',
-      },
-      {
-        id: 'arr-3',
-        guestName: 'Oliver Brown',
-        phone: '+1 415-555-2671',
-        roomType: 'Presidential Suite',
-        unitNumber: '301',
-        checkInDate: new Date().toISOString(),
-        checkInTime: '04:00 PM',
-        nights: 4,
-        channel: 'Agoda',
-        status: 'Confirmed',
-      },
-      {
-        id: 'arr-4',
-        guestName: 'Sophia Martinez',
-        phone: '+34 91 123 4567',
-        roomType: 'Deluxe Ocean View',
-        unitNumber: '104',
-        checkInDate: new Date().toISOString(),
-        checkInTime: '05:00 PM',
-        nights: 2,
-        channel: 'Expedia',
-        status: 'Confirmed',
-      },
-    ];
-  }, [bookingsData, analyticsData]);
-
-  // ─── 3. Recent Activity Stream ───
-  const activitiesList: RecentActivityItem[] = useMemo(() => {
-    const allBookings = bookingsData?.bookings || (Array.isArray(bookingsData) ? bookingsData : []);
-
-    if (allBookings.length > 0) {
-      return allBookings.slice(0, 5).map((b: any, idx: number) => {
-        const guestName = b.guest?.fullName || 'Guest';
-        const roomName = b.roomType?.name || 'Deluxe Room';
-        const times = ['10 min ago', '25 min ago', '1 hr ago', '2 hrs ago', '3 hrs ago'];
-
-        if (b.status === 'CHECKED_IN') {
-          return {
-            id: `act-${b.id}`,
-            type: 'CHECK_IN' as const,
-            title: `Check-in completed for ${roomName}`,
-            subtitle: guestName,
-            timeAgo: times[idx] || `${idx + 1} hrs ago`,
-          };
-        }
-        if (b.status === 'CHECKED_OUT') {
-          return {
-            id: `act-${b.id}`,
-            type: 'CHECK_OUT' as const,
-            title: `Check-out completed for ${roomName}`,
-            subtitle: guestName,
-            timeAgo: times[idx] || `${idx + 1} hrs ago`,
-          };
-        }
-        return {
-          id: `act-${b.id}`,
-          type: 'BOOKING' as const,
-          title: `New reservation #${(b.id || '').slice(0, 8).toUpperCase()} for ${roomName}`,
-          subtitle: guestName,
-          timeAgo: times[idx] || `${idx + 1} hrs ago`,
-        };
-      });
-    }
-
-    return [
-      {
-        id: 'act-1',
-        type: 'BOOKING',
-        title: 'New reservation #BK-000128 for Deluxe Room',
-        subtitle: 'Arjun Kapoor',
-        timeAgo: '10 min ago',
-      },
-      {
-        id: 'act-2',
-        type: 'CHECK_IN',
-        title: 'Check-in completed for 2 Rooms',
-        subtitle: 'Vikram Malhotra',
-        timeAgo: '25 min ago',
-      },
-      {
-        id: 'act-3',
-        type: 'PAYMENT',
-        title: 'Payment received ₹18,000 from Rahul Sharma',
-        subtitle: 'Direct Settlement',
-        timeAgo: '1 hr ago',
-      },
-      {
-        id: 'act-4',
-        type: 'CHECK_OUT',
-        title: 'Check-out completed for Standard Room',
-        subtitle: 'Priya Nair',
-        timeAgo: '2 hrs ago',
-      },
-      {
-        id: 'act-5',
-        type: 'INVOICE',
-        title: 'Invoice generated INV-000245',
-        subtitle: 'Sanjay Iyer',
-        timeAgo: '3 hrs ago',
-      },
-    ];
-  }, [bookingsData]);
-
-  // Today's formatted date for right header indicator
-  const todayFormattedDate = format(new Date(), 'EEEE, d MMM yyyy');
+  const metrics = analyticsData?.metrics && {
+    ...analyticsData.metrics,
+    totalRooms: roomStatusBreakdown.totalRooms,
+    occupiedRooms: roomStatusBreakdown.occupied,
+    occupancyRate: roomStatusBreakdown.totalRooms
+      ? Math.round((roomStatusBreakdown.occupied / roomStatusBreakdown.totalRooms) * 100)
+      : 0,
+  };
 
   return (
     <AppShell
@@ -387,47 +229,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* ─── Live SplitFlap Operational Signal Ticker Banner ─── */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#111c17] border border-slate-200/90 dark:border-[#1d3329] shadow-2xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4 overflow-hidden">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950 border border-emerald-200/80 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 animate-pulse" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-900 dark:text-white">
-                Realtime Operational Signal Ticker
-              </p>
-              <p className="text-[11px] text-slate-400">
-                Live multi-property synchronization & 2-way ARI channel engines online
-              </p>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto py-1 max-w-full">
-            <SplitFlapText
-              words={['ORVYN LIVE', 'SYSTEM SYNCED', 'REVPAR UP 18%', 'CHANNELS READY']}
-              flipDuration={0.12}
-              stagger={0.05}
-              cycleDelay={2800}
-              tileColor={isDark ? '#09100d' : '#f1f5f9'}
-              textColor={isDark ? '#10b981' : '#047857'}
-              tileRadius={6}
-              gap={5}
-              fontSize={22}
-              showSplitLine={false}
-              loop
-            />
-          </div>
-        </div>
-
         {/* ─── 1. Essential KPI Summary Grid (Bento Grid with Spotlight Cards) ─── */}
-        <DashboardKpiGrid
-          metrics={analyticsData?.metrics}
-          loading={analyticsLoading}
-          todayPaymentsCount={12}
-          monthlyPaymentsCount={268}
-          cancellationsCount={0}
-        />
+        <DashboardKpiGrid metrics={metrics} loading={analyticsLoading} />
 
         {/* ─── 2. Operational Row (Upcoming Arrivals & Room Status) ─── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
@@ -452,16 +255,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* Reservation Summary & Trend Spline (Left 7 Columns) */}
           <div className="lg:col-span-7">
-            <ReservationSummaryChartCard
-              metrics={{
-                newReservations: 24,
-                confirmed: 18,
-                checkedIn: 32,
-                checkedOut: 16,
-                cancelled: 6,
-              }}
-              loading={analyticsLoading}
-            />
+            <ReservationSummaryChartCard bookings={bookings} loading={bookingsLoading} />
           </div>
 
           {/* Recent Activity Feed (Right 5 Columns) */}

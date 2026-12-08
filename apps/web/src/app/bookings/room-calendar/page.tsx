@@ -1,48 +1,52 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/app-shell';
-import { CalendarDays, AlertTriangle, Building2, CalendarCheck, RotateCcw, X, ShieldAlert } from 'lucide-react';
+import { CalendarDays, AlertTriangle, Building2, RotateCcw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useOccupancyQuery } from '@/features/bookings/api/use-bookings';
-import { TargetRect } from '@/features/bookings/components/booking-preview-popover';
-import { OccupancyCellBooking } from '@/features/bookings/types/booking.types';
 import { useActivePropertyQuery, usePropertyStore } from '@/features/properties';
 import { useTranslation } from '@/lib/i18n';
+import { addDaysISO, eachDayISO, formatDayISO, todayISO } from '@/lib/dates';
 import dynamic from 'next/dynamic';
 
 // Modular Calendar Components
 import { CalendarToolbar } from '@/features/bookings/components/calendar/calendar-toolbar';
-import { MultiTenantBookingCalendar } from '@/features/bookings/components/calendar/multi-tenant-booking-calendar';
+import { MultiTenantBookingCalendar, RawBooking } from '@/features/bookings/components/calendar/multi-tenant-booking-calendar';
+import { BookingPreviewPopover, TargetRect } from '@/features/bookings/components/booking-preview-popover';
+import type { BookingStatus, OccupancyCellBooking } from '@/features/bookings/types/booking.types';
 
-const BookingPreviewPopover = (dynamic as any)(
-  () => import('@/features/bookings/components/booking-preview-popover').then((m) => m.BookingPreviewPopover),
-  { ssr: false }
-);
+/** Calendar tile booking -> the shape the quick preview card shows. */
+function toPreviewBooking(b: RawBooking): OccupancyCellBooking {
+  return {
+    id: b.id,
+    guestName: b.guestName,
+    guestPhone: null,
+    status: String(b.status).toUpperCase() as BookingStatus,
+    checkInDate: b.checkIn,
+    checkOutDate: b.checkOut,
+    roomTypeId: b.roomTypeId,
+    roomUnitId: b.roomId || null,
+    unitNumber: b.unitNumber ?? null,
+    channel: String(b.channel),
+    adults: b.guestCount ?? 1,
+    children: 0,
+  };
+}
+
 const BookingDetailsDrawer = (dynamic as any)(
   () => import('@/features/bookings/components/booking-details-drawer').then((m) => m.BookingDetailsDrawer),
   { ssr: false }
 );
-const RoomCalendarContextMenu = (dynamic as any)(
-  () => import('@/features/bookings/components/room-calendar-context-menu').then((m) => m.RoomCalendarContextMenu),
-  { ssr: false }
-);
 
 /* ─── Helpers ─── */
-const todayStr = () => new Date().toISOString().split('T')[0];
-
-const addDays = (dateStr: string, days: number): string => {
-  const d = new Date(dateStr + 'T00:00:00');
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
-};
-
 const formatRangeLabel = (start: string, end: string) => {
-  const s = new Date(start + 'T00:00:00');
-  const e = new Date(end + 'T00:00:00');
-  return `${s.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} - ${e.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+  // `end` is the day after the last column.
+  const last = addDaysISO(end, -1);
+  return `${formatDayISO(start, { day: '2-digit', month: 'short' })} - ${formatDayISO(last, { day: '2-digit', month: 'short', year: 'numeric' })}`;
 };
 
 /* ─── Skeleton Loader ─── */
@@ -80,33 +84,13 @@ export default function OccupancyPage() {
 
   // Date range state
   const [spanDays, setSpanDays] = useState<number>(14);
-  const [startDate, setStartDate] = useState(todayStr);
-  const [endDate, setEndDate] = useState(() => addDays(todayStr(), 14));
-
-  // Grid Range Selection State (Check-in -> Check-out)
-  const [selectedCheckIn, setSelectedCheckIn] = useState<{ roomTypeId: string; date: string } | null>(null);
+  const [startDate, setStartDate] = useState(() => todayISO());
+  const [endDate, setEndDate] = useState(() => addDaysISO(todayISO(), 14));
 
   // Right-Side Booking Details Drawer state
   const [selectedDrawerBookingId, setSelectedDrawerBookingId] = useState<string | null>(null);
-
-  // Right-Click Context Menu State
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    date: string;
-    roomTypeId?: string;
-    roomTypeName?: string;
-  } | null>(null);
-
-  // Popover state
-  type PopoverState = {
-    key: string;
-    bookings: OccupancyCellBooking[];
-    label: string;
-    targetRect: TargetRect;
-    roomTypeName?: string;
-  } | null;
-  const [popover, setPopover] = useState<PopoverState>(null);
+  // Tap a booking: quick summary first; "open details" goes on to the full drawer.
+  const [preview, setPreview] = useState<{ booking: RawBooking; rect: TargetRect | null } | null>(null);
 
   const { data, isLoading, isError, refetch } = useOccupancyQuery(
     activeProperty?.id || '',
@@ -114,73 +98,34 @@ export default function OccupancyPage() {
     endDate
   );
 
-  const handleSelectDateCell = useCallback(
-    (roomTypeId: string, clickedDate: string) => {
-      if (!selectedCheckIn) {
-        setSelectedCheckIn({ roomTypeId, date: clickedDate });
-        toast.info(
-          `Check-In date (${clickedDate}) selected. Now click your Check-Out date on the calendar.`,
-          'Check-In Set'
-        );
-        return;
-      }
-
-      if (selectedCheckIn.date === clickedDate) {
-        setSelectedCheckIn(null);
-        toast.info('Selection cleared.', 'Selection Reset');
-        return;
-      }
-
-      let checkInDate = selectedCheckIn.date;
-      let checkOutDate = clickedDate;
-
-      if (checkInDate > checkOutDate) {
-        const temp = checkInDate;
-        checkInDate = checkOutDate;
-        checkOutDate = temp;
-      }
-
-      setSelectedCheckIn(null);
-      router.push(
-        `/bookings/new?checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&roomTypeId=${roomTypeId}`
-      );
-    },
-    [selectedCheckIn, router, toast]
-  );
-
   const handleChangeSpan = useCallback((days: number) => {
     setSpanDays(days);
-    setEndDate((s) => addDays(startDate, days));
-    setPopover(null);
-    setSelectedCheckIn(null);
+    setEndDate(addDaysISO(startDate, days));
   }, [startDate]);
 
   const handleShiftDays = useCallback(
     (dir: number) => {
       const amount = spanDays === 14 ? 7 : spanDays === 7 ? 4 : 15;
-      setStartDate((s) => addDays(s, dir * amount));
-      setEndDate((e) => addDays(e, dir * amount));
-      setPopover(null);
-      setSelectedCheckIn(null);
+      setStartDate((s) => addDaysISO(s, dir * amount));
+      setEndDate((e) => addDaysISO(e, dir * amount));
     },
     [spanDays]
   );
 
   const handleGoToToday = useCallback(() => {
-    setStartDate(todayStr());
-    setEndDate(addDays(todayStr(), spanDays));
-    setPopover(null);
-    setSelectedCheckIn(null);
+    setStartDate(todayISO());
+    setEndDate(addDaysISO(todayISO(), spanDays));
   }, [spanDays]);
 
+  // The CSV uses the same server numbers as the screen.
   const exportCSV = useCallback(() => {
     if (!data?.roomTypes || !data?.dates) return;
     let csvContent = 'data:text/csv;charset=utf-8,Room Type,' + data.dates.join(',') + '\n';
     for (const rt of data.roomTypes) {
       const row = [rt.name];
       for (const d of data.dates) {
-        const booked = data.occupancy?.[rt.id]?.[d]?.booked || 0;
-        row.push(`${booked}/${rt.totalUnits}`);
+        const cell = data.occupancy?.[rt.id]?.[d];
+        row.push(cell ? `${cell.available}/${cell.total} available` : '');
       }
       csvContent += row.join(',') + '\n';
     }
@@ -194,256 +139,55 @@ export default function OccupancyPage() {
     toast.success('Occupancy grid exported to CSV', 'Export Success');
   }, [data, startDate, endDate, toast]);
 
-  // Memoize formatted day headers
-  const dayHeaders = useMemo(() => {
-    if (!data?.dates || data.dates.length === 0) {
-      // Fallback 14 days when loading or initial
-      return Array.from({ length: spanDays }).map((_, i) => {
-        const d = addDays(startDate, i);
-        const dt = new Date(d + 'T00:00:00');
-        return {
-          date: d,
-          day: dt.getDate(),
-          dayName: dt.toLocaleDateString('en-US', { weekday: 'short' }),
-          monthShort: dt.toLocaleDateString('en-US', { month: 'short' }),
-          isToday: d === todayStr(),
-          isWeekend: dt.getDay() === 0 || dt.getDay() === 6,
-        };
-      });
-    }
+  const dates = useMemo(
+    () => (data?.dates?.length ? data.dates : eachDayISO(startDate, endDate)),
+    [data?.dates, startDate, endDate],
+  );
 
-    const baseTs = new Date(data.dates[0] + 'T00:00:00').getTime();
-    const today = todayStr();
+  const roomTypes = useMemo(
+    () =>
+      (data?.roomTypes ?? []).map((rt) => ({
+        id: rt.id,
+        name: rt.name,
+        totalUnits: rt.roomUnits.length || rt.totalUnits,
+        rooms: rt.roomUnits.map((u) => ({
+          id: u.id,
+          roomTypeId: rt.id,
+          unitNumber: u.unitNumber,
+          isOutOfOrder: u.cleanlinessStatus === 'OUT_OF_ORDER',
+        })),
+      })),
+    [data?.roomTypes],
+  );
 
-    return data.dates.map((d, index) => {
-      const dt = new Date(baseTs + index * 86400000);
-      return {
-        date: d,
-        day: dt.getDate(),
-        dayName: dt.toLocaleDateString('en-US', { weekday: 'short' }),
-        monthShort: dt.toLocaleDateString('en-US', { month: 'short' }),
-        isToday: d === today,
-        isWeekend: dt.getDay() === 0 || dt.getDay() === 6,
-      };
-    });
-  }, [data?.dates, startDate, spanDays]);
-
-  // Transform data room types and bookings
-  const transformedRoomTypes = useMemo(() => {
-    if (!data?.roomTypes || data.roomTypes.length === 0) {
-      // Default fallback categories matching hotel reference preview
-      return [
-        {
-          id: 'rt-deluxe-ocean',
-          name: 'Deluxe Ocean View',
-          level: 'Level 1',
-          totalUnits: 4,
-          rooms: [
-            { id: '101', roomTypeId: 'rt-deluxe-ocean', unitNumber: '101' },
-            { id: '102', roomTypeId: 'rt-deluxe-ocean', unitNumber: '102' },
-            { id: '103', roomTypeId: 'rt-deluxe-ocean', unitNumber: '103' },
-            { id: '104', roomTypeId: 'rt-deluxe-ocean', unitNumber: '104' },
-          ],
-        },
-        {
-          id: 'rt-premium-sea',
-          name: 'Premium Sea View',
-          level: 'Level 2',
-          totalUnits: 3,
-          rooms: [
-            { id: '201', roomTypeId: 'rt-premium-sea', unitNumber: '201' },
-            { id: '202', roomTypeId: 'rt-premium-sea', unitNumber: '202' },
-            { id: '203', roomTypeId: 'rt-premium-sea', unitNumber: '203' },
-          ],
-        },
-        {
-          id: 'rt-presidential-suite',
-          name: 'Presidential Suite',
-          level: 'Level 3',
-          totalUnits: 2,
-          rooms: [
-            { id: '301', roomTypeId: 'rt-presidential-suite', unitNumber: '301' },
-            { id: '302', roomTypeId: 'rt-presidential-suite', unitNumber: '302' },
-          ],
-        },
-        {
-          id: 'rt-executive-suite',
-          name: 'Executive Suite',
-          level: 'Level 4',
-          totalUnits: 3,
-          rooms: [
-            { id: '401', roomTypeId: 'rt-executive-suite', unitNumber: '401' },
-            { id: '402', roomTypeId: 'rt-executive-suite', unitNumber: '402' },
-            { id: '403', roomTypeId: 'rt-executive-suite', unitNumber: '403' },
-          ],
-        },
-      ];
-    }
-
-    return data.roomTypes.map((rt: any, rtIdx: number) => ({
-      id: rt.id,
-      name: rt.name,
-      level: `Level ${rtIdx + 1}`,
-      totalUnits: rt.totalUnits || rt.roomUnits?.length || 4,
-      rooms:
-        rt.roomUnits && rt.roomUnits.length > 0
-          ? rt.roomUnits.map((u: any) => ({
-              id: u.id,
-              roomTypeId: rt.id,
-              unitNumber: u.unitNumber,
-            }))
-          : Array.from({ length: rt.totalUnits || 4 }, (_, i) => ({
-              id: `${rt.id}-room-${(rtIdx + 1) * 100 + 1 + i}`,
-              roomTypeId: rt.id,
-              unitNumber: String((rtIdx + 1) * 100 + 1 + i),
-            })),
-    }));
-  }, [data?.roomTypes]);
-
-  // Transform raw bookings
-  const transformedRawBookings = useMemo(() => {
-    if (!data?.bookingsMap || Object.keys(data.bookingsMap).length === 0) {
-      // Default sample bookings with international names and realistic spans
-      const today = todayStr();
-      return [
-        {
-          id: 'bk-1',
-          roomId: '101',
-          roomTypeId: 'rt-deluxe-ocean',
-          guestName: 'Liam Smith',
-          checkIn: today,
-          checkOut: addDays(today, 2),
-          channel: 'direct',
-          status: 'CHECKED_IN',
-          guestCount: 2,
-        },
-        {
-          id: 'bk-2',
-          roomId: '102',
-          roomTypeId: 'rt-deluxe-ocean',
-          guestName: 'Emma Watson',
-          checkIn: addDays(today, 1),
-          checkOut: addDays(today, 4),
-          channel: 'ota',
-          status: 'CONFIRMED',
-          guestCount: 1,
-        },
-        {
-          id: 'bk-3',
-          roomId: '103',
-          roomTypeId: 'rt-deluxe-ocean',
-          guestName: 'Oliver Brown',
-          checkIn: today,
-          checkOut: addDays(today, 1),
-          channel: 'direct',
-          status: 'DUE_OUT',
-          guestCount: 2,
-        },
-        {
-          id: 'bk-4',
-          roomId: '104',
-          roomTypeId: 'rt-deluxe-ocean',
-          guestName: 'Sophia Martinez',
-          checkIn: addDays(today, 3),
-          checkOut: addDays(today, 6),
-          channel: 'ota',
-          status: 'CONFIRMED',
-          guestCount: 3,
-        },
-        {
-          id: 'bk-5',
-          roomId: '201',
-          roomTypeId: 'rt-premium-sea',
-          guestName: 'Lucas Müller',
-          checkIn: today,
-          checkOut: addDays(today, 3),
-          channel: 'channel',
-          status: 'CHECKED_IN',
-          guestCount: 2,
-        },
-        {
-          id: 'bk-6',
-          roomId: '202',
-          roomTypeId: 'rt-premium-sea',
-          guestName: 'Elena Rossi',
-          checkIn: addDays(today, 2),
-          checkOut: addDays(today, 5),
-          channel: 'ota',
-          status: 'CONFIRMED',
-          guestCount: 2,
-        },
-        {
-          id: 'bk-7',
-          roomId: '301',
-          roomTypeId: 'rt-presidential-suite',
-          guestName: 'Alexander Clark',
-          checkIn: addDays(today, 1),
-          checkOut: addDays(today, 3),
-          channel: 'direct',
-          status: 'CONFIRMED',
-          guestCount: 2,
-        },
-        {
-          id: 'bk-8',
-          roomId: '401',
-          roomTypeId: 'rt-executive-suite',
-          guestName: 'Chloe Dubois',
-          checkIn: addDays(today, 4),
-          checkOut: addDays(today, 7),
-          channel: 'ota',
-          status: 'CONFIRMED',
-          guestCount: 2,
-        },
-        {
-          id: 'bk-9',
-          roomId: '402',
-          roomTypeId: 'rt-executive-suite',
-          guestName: 'William Davies',
-          checkIn: today,
-          checkOut: addDays(today, 2),
-          channel: 'direct',
-          status: 'CHECKED_IN',
-          guestCount: 1,
-        },
-        {
-          id: 'bk-10',
-          roomId: '101',
-          roomTypeId: 'rt-deluxe-ocean',
-          guestName: 'Isabella Garcia',
-          checkIn: addDays(today, 5),
-          checkOut: addDays(today, 8),
-          channel: 'direct',
-          status: 'CONFIRMED',
-          guestCount: 2,
-        },
-      ];
-    }
-
-    return Object.values(data.bookingsMap).map((b: any) => ({
-      id: b.id,
-      roomId: b.roomUnitId || b.unitNumber || '',
-      roomTypeId: b.roomTypeId,
-      guestName: b.guestName || 'Guest',
-      checkIn: b.checkInDate,
-      checkOut: b.checkOutDate,
-      channel: (b.channel || (b.id?.charCodeAt(0) % 2 === 0 ? 'direct' : 'ota')) as string,
-      status: (b.status?.toLowerCase() || 'confirmed') as string,
-      guestCount: 2,
-    }));
-  }, [data?.bookingsMap]);
+  const bookings = useMemo(
+    () =>
+      Object.values(data?.bookingsMap ?? {}).map((b) => ({
+        id: b.id,
+        roomId: b.roomUnitId ?? '',
+        unitNumber: b.unitNumber ?? undefined,
+        roomTypeId: b.roomTypeId,
+        guestName: b.guestName,
+        checkIn: b.checkInDate,
+        checkOut: b.checkOutDate,
+        channel: b.channel,
+        status: b.status,
+        guestCount: b.adults + b.children,
+      })),
+    [data?.bookingsMap],
+  );
 
   return (
     <AppShell
       sectionIcon={CalendarDays}
       breadcrumb={{ parent: t('frontDeskOperations') || 'Front Desk Operations' }}
       sectionTitle={t('occupancyCalendar') || 'Room Calendar & Tape Chart'}
-      sectionDescription="View real-time room availability and plan your operations."
+      sectionDescription="Click a free day to book it. Click a bar to open the booking."
       layout="wide"
     >
       <div className="space-y-3.5 w-full">
         {/* Modular Header Toolbar */}
         <CalendarToolbar
-          propertyName={activeProperty?.name}
           spanDays={spanDays}
           startDate={startDate}
           endDate={endDate}
@@ -454,33 +198,6 @@ export default function OccupancyPage() {
           onRefetch={refetch}
           formatRangeLabel={formatRangeLabel}
         />
-
-        {/* Active Range Selection Banner */}
-        {selectedCheckIn && (
-          <div className="bg-emerald-800 text-white px-4 py-2.5 rounded-xl shadow-lg flex items-center justify-between gap-4 border border-emerald-700 animate-fadeIn">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-7 h-7 rounded-full bg-emerald-700 text-white flex items-center justify-center shrink-0 border border-emerald-600">
-                <CalendarCheck className="w-3.5 h-3.5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-black truncate">
-                  Check-In Selected: <span className="underline decoration-emerald-400">{selectedCheckIn.date}</span>
-                </p>
-                <p className="text-[11px] font-medium text-emerald-200 truncate">
-                  Click your Check-Out date on any room row to auto-open booking wizard.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setSelectedCheckIn(null)}
-              className="px-3 py-1 rounded-lg bg-emerald-900 hover:bg-emerald-950 text-white font-bold text-xs transition-all cursor-pointer border border-emerald-700 shrink-0 flex items-center gap-1"
-            >
-              <X className="w-3.5 h-3.5" />
-              Cancel
-            </button>
-          </div>
-        )}
 
         {/* Main Calendar Section */}
         {isLoading ? (
@@ -499,39 +216,36 @@ export default function OccupancyPage() {
               Retry
             </button>
           </div>
+        ) : roomTypes.length === 0 ? (
+          <EmptyState
+            icon={Building2}
+            title="No room types yet"
+            description="Add room types and rooms to see availability here."
+            action={
+              <button
+                type="button"
+                onClick={() => router.push('/rooms')}
+                className="min-h-11 px-4 rounded-lg bg-emerald-800 text-white font-bold text-xs hover:bg-emerald-900 cursor-pointer"
+              >
+                Add room types
+              </button>
+            }
+          />
         ) : (
           <MultiTenantBookingCalendar
-            dates={dayHeaders.map((h) => h.date)}
-            todayDate={todayStr()}
+            dates={dates}
+            todayDate={todayISO()}
             occupancyData={data?.occupancy}
-            roomTypes={transformedRoomTypes}
-            rawBookings={transformedRawBookings}
-            onBookingClick={(b) => setSelectedDrawerBookingId(b.id)}
-            onCellClick={(roomIdOrTypeId, date) => {
-              // Find matching roomType & roomUnit
-              let matchingRt: any = null;
-              let matchingUnit: any = null;
-
-              for (const rt of transformedRoomTypes) {
-                const foundUnit = rt.rooms.find((r: any) => r.id === roomIdOrTypeId || r.unitNumber === roomIdOrTypeId);
-                if (foundUnit) {
-                  matchingRt = rt;
-                  matchingUnit = foundUnit;
-                  break;
-                }
-                if (rt.id === roomIdOrTypeId) {
-                  matchingRt = rt;
-                }
-              }
-
-              const rtId = matchingRt?.id || transformedRoomTypes[0]?.id || '';
-              const nextDay = addDays(date, 1);
-              const unitParams = matchingUnit
-                ? `&roomUnitId=${matchingUnit.id}&unitNumber=${matchingUnit.unitNumber}`
-                : '';
-
-              router.push(`/bookings/new?checkInDate=${date}&checkOutDate=${nextDay}&roomTypeId=${rtId}${unitParams}`);
-            }}
+            roomTypes={roomTypes}
+            rawBookings={bookings}
+            onBookingClick={(b, rect) =>
+              setPreview({
+                booking: b,
+                rect: rect
+                  ? { top: rect.top, left: rect.left, bottom: rect.bottom, right: rect.right, width: rect.width, height: rect.height }
+                  : null,
+              })
+            }
             onAddRoomClick={(roomTypeId) => {
               router.push(`/rooms?addRoomFor=${roomTypeId}`);
             }}
@@ -539,16 +253,16 @@ export default function OccupancyPage() {
         )}
       </div>
 
-      {/* Floating Portal Popover Layer */}
-      {popover && (
+      {preview && (
         <BookingPreviewPopover
-          targetRect={popover.targetRect}
-          bookings={popover.bookings}
-          dateLabel={popover.label}
-          roomTypeName={popover.roomTypeName}
-          onClose={() => setPopover(null)}
-          onOpenDrawer={(bookingId: string) => {
-            setSelectedDrawerBookingId(bookingId);
+          targetRect={preview.rect}
+          bookings={[toPreviewBooking(preview.booking)]}
+          dateLabel={`${formatDayISO(preview.booking.checkIn, { day: 'numeric', month: 'short' })} to ${formatDayISO(preview.booking.checkOut, { day: 'numeric', month: 'short' })}`}
+          roomTypeName={roomTypes.find((rt) => rt.id === preview.booking.roomTypeId)?.name}
+          onClose={() => setPreview(null)}
+          onOpenDrawer={(id) => {
+            setPreview(null);
+            setSelectedDrawerBookingId(id);
           }}
         />
       )}
@@ -558,17 +272,6 @@ export default function OccupancyPage() {
         <BookingDetailsDrawer
           bookingId={selectedDrawerBookingId}
           onClose={() => setSelectedDrawerBookingId(null)}
-        />
-      )}
-
-      {/* Right-Click Context Menu Layer */}
-      {contextMenu && (
-        <RoomCalendarContextMenu
-          menuState={contextMenu}
-          onClose={() => setContextMenu(null)}
-          onNewBooking={(date: any, roomTypeId?: any) => {
-            router.push(`/bookings/new?checkInDate=${date}&roomTypeId=${roomTypeId || ''}`);
-          }}
         />
       )}
     </AppShell>

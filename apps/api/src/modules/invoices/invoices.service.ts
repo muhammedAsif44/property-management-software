@@ -2,12 +2,13 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
   Inject,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { PrismaService } from '../../database/prisma.service';
 import { PdfQueueService } from './services/pdf-queue.service';
-import { InvoiceHtmlRendererService } from './services/invoice-html-renderer.service';
+import { InvoiceHtmlRendererService, InvoiceRenderMode, INVOICE_PLACEHOLDERS, INVOICE_CONDITIONS } from './services/invoice-html-renderer.service';
 import { PuppeteerBrowserService } from './services/puppeteer-browser.service';
 import { STORAGE_PROVIDER, IStorageProvider } from '../../common/storage/storage-provider.interface';
 import { CreateTemplateDto } from './dto/create-template.dto';
@@ -97,7 +98,11 @@ export class InvoicesService {
     userId: string,
     bookingId: string,
     idempotencyKey?: string,
+    mode: InvoiceRenderMode = 'GUEST',
   ) {
+    if (!['GUEST', 'AGENCY', 'CANCELLATION'].includes(mode)) {
+      throw new BadRequestException('mode must be GUEST, AGENCY or CANCELLATION');
+    }
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { organizationId: true, role: true },
@@ -139,6 +144,12 @@ export class InvoicesService {
     if (user.role !== 'SUPER_ADMIN' && booking.property.organizationId !== user.organizationId) {
       throw new ForbiddenException('Access denied: Booking belongs to another organization');
     }
+    if (mode === 'AGENCY' && !booking.agencyId) {
+      throw new BadRequestException('This booking has no agency, so an agency invoice cannot be made.');
+    }
+    if (mode === 'CANCELLATION' && booking.status !== 'CANCELLED') {
+      throw new BadRequestException('Cancel the booking first, then make its cancellation invoice.');
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
       // 1. Increment property nextInvoiceSequence atomically
@@ -174,8 +185,9 @@ export class InvoicesService {
           invoiceVersion: 1,
           templateVersion: activeTemplate?.version || 1,
           templateId: activeTemplate?.id || null,
-          type: InvoiceType.FINAL,
-          status: InvoiceStatus.GENERATING,
+          type: mode === 'CANCELLATION' ? InvoiceType.CANCELLATION : InvoiceType.FINAL,
+          isAgencyMode: mode === 'AGENCY',
+          status: InvoiceStatus.QUEUED,
           jobId,
           idempotencyKey,
           generatedById: userId,
@@ -195,7 +207,13 @@ export class InvoicesService {
         filename: result.filename,
       });
     } catch (err: any) {
-      // Keep HTTP response successful while recording queue fallback in log
+      // The job never reached the queue: record it, so the invoice does not wait forever.
+      // The download endpoint can still render this invoice on demand.
+      await this.prisma.invoice.update({
+        where: { id: result.invoice.id },
+        data: { status: InvoiceStatus.FAILED, failureReason: `Could not queue PDF job: ${err?.message ?? 'unknown error'}` },
+      });
+      result.invoice.status = InvoiceStatus.FAILED;
     }
 
     return {
@@ -226,6 +244,8 @@ export class InvoicesService {
       progress = bullJob.progress;
     } else if (invoice.status === InvoiceStatus.GENERATING) {
       progress = 10;
+    } else if (invoice.status === InvoiceStatus.QUEUED) {
+      progress = 5;
     }
 
     return {
@@ -276,12 +296,12 @@ export class InvoicesService {
     }
 
     // 2. High-Performance Fallback: Render PDF buffer on-the-fly (<400ms) & stream directly
-    const isAgency = (invoice.type as any) === 'COMMERCIAL_TAC';
     const rendered = await this.htmlRenderer.renderInvoiceHtml(
       invoice.bookingId,
       invoice.templateId || undefined,
       invoice.invoiceNumber,
-      isAgency,
+      invoice.isAgencyMode,
+      invoice.type === InvoiceType.CANCELLATION ? 'CANCELLATION' : invoice.isAgencyMode ? 'AGENCY' : 'GUEST',
     );
 
     const pdfBuffer = await this.browserService.renderPdfFromHtml(rendered.previewHtml);
@@ -294,6 +314,78 @@ export class InvoicesService {
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
     return res.send(pdfBuffer);
+  }
+
+  /** Placeholder and conditional-section reference for template editors. */
+  getTemplatePlaceholders() {
+    return {
+      placeholders: INVOICE_PLACEHOLDERS,
+      conditions: INVOICE_CONDITIONS.map((name) => ({
+        name,
+        usage: `{{#${name}}} shown when true {{/${name}}}  ·  {{^${name}}} shown when false {{/${name}}}`,
+      })),
+    };
+  }
+
+  /** Compile template HTML against fixed sample data. Used by the editor's live preview; stores nothing. */
+  async renderTemplatePreviewPdf(htmlContent: string, mode: InvoiceRenderMode, gstEnabled: boolean, res: Response) {
+    const { previewHtml } = this.renderTemplatePreview(htmlContent, mode, gstEnabled);
+    const pdf = await this.browserService.renderPdfFromHtml(previewHtml);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="invoice-design-sample.pdf"');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pdf);
+  }
+
+  renderTemplatePreview(htmlContent: string, mode: InvoiceRenderMode, gstEnabled: boolean) {
+    if (htmlContent.length > 200_000) {
+      throw new BadRequestException('Template is too large (200 KB limit).');
+    }
+    const sample = {
+      invoiceTitle: mode === 'CANCELLATION' ? 'Cancellation invoice' : mode === 'AGENCY' ? 'Agency invoice' : 'Invoice',
+      guestName: 'Anjali Menon',
+      guestEmail: 'anjali@example.com',
+      guestPhone: '+91 98470 12345',
+      propertyName: 'Sample Backwater Resort',
+      propertyAddress: 'Kumarakom, Kottayam, Kerala',
+      invoiceNumber: 'INV-2026-000123',
+      bookingId: 'BK-SAMPLE',
+      roomTypeName: 'Lake View Cottage',
+      checkInDate: '12/12/2026',
+      checkOutDate: '15/12/2026',
+      nights: 3,
+      baseAmount: 18000,
+      gstRate: 12,
+      gstAmount: gstEnabled ? 2160 : 0,
+      advancePaid: 5000,
+      extraCharges: [
+        { description: 'Minibar', quantity: 1, amount: 450 },
+        { description: 'Laundry', quantity: 3, amount: 300 },
+      ],
+      extraChargesTotal: 750,
+      totalAmount: gstEnabled ? 20910 : 18750,
+      totalPaid: 10000,
+      balanceDue: gstEnabled ? 10910 : 8750,
+      agencyName: 'Kerala Holidays Travel',
+      tacRate: 10,
+      tacAmount: 1800,
+      netToProperty: 16200,
+      refundAmount: 3000,
+      forfeitedAmount: 2000,
+      cancellationReason: 'Guest changed travel plans',
+      terms: 'Check-in 2 PM, check-out 11 AM.',
+    };
+    const previewHtml = this.htmlRenderer.compilePlaceholders(htmlContent, sample, {
+      IF_GST_ENABLED: gstEnabled,
+      IF_AGENCY_MODE: mode === 'AGENCY',
+      IF_GUEST_MODE: mode === 'GUEST',
+      IF_CANCELLATION: mode === 'CANCELLATION',
+      IF_BALANCE_DUE: true,
+      IF_HAS_AGENCY: mode === 'AGENCY',
+      IF_HAS_EXTRAS: mode !== 'CANCELLATION',
+    });
+    return { previewHtml };
   }
 
   /**
@@ -333,6 +425,15 @@ export class InvoicesService {
     });
 
     if (!template) throw new NotFoundException('Template not found');
+
+    const caller = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { organizationId: true, role: true },
+    });
+    if (!caller || (caller.role !== 'SUPER_ADMIN' && caller.organizationId !== template.organizationId)) {
+      // Same response as a missing template, so other tenants' template IDs are not revealed.
+      throw new NotFoundException('Template not found');
+    }
 
     const latestVersion = await this.prisma.invoiceTemplate.count({
       where: { organizationId: template.organizationId },

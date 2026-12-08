@@ -19,10 +19,17 @@ export const AuthLoginForm: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [isRedirecting, setIsRedirecting] = useState(false);
+
+  const handlePrefetch = () => {
+    router.prefetch('/dashboard');
+    router.prefetch('/super-admin');
+    router.prefetch('/bookings');
+    router.prefetch('/housekeeping');
+  };
 
   React.useEffect(() => {
-    router.prefetch('/dashboard');
-    router.prefetch('/admin/approvals');
+    handlePrefetch();
   }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,10 +37,21 @@ export const AuthLoginForm: React.FC = () => {
 
     try {
       const res = await login({ email, password });
+      setIsRedirecting(true);
       toast.success('Authenticated successfully!', 'Welcome Back');
-      const targetUrl = res?.redirectUrl || (res?.targetApp === 'admin' ? '/admin/approvals' : '/dashboard');
-      router.replace(targetUrl);
+      const targetUrl = res?.redirectUrl || (res?.targetApp === 'admin' ? '/super-admin' : '/dashboard');
+      
+      // Instant Client Router Push
+      router.push(targetUrl);
+
+      // Fast Fallback redirect to guarantee immediate page load without remaining on login page
+      setTimeout(() => {
+        if (window.location.pathname !== targetUrl) {
+          window.location.href = targetUrl;
+        }
+      }, 350);
     } catch (err: any) {
+      setIsRedirecting(false);
       toast.error(err?.message || error || 'Sign in failed. Check your credentials.', 'Authentication Error');
     }
   };
@@ -58,13 +76,14 @@ export const AuthLoginForm: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" onMouseEnter={handlePrefetch}>
           <Input
             label={t('emailAddress')}
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            onFocus={handlePrefetch}
             placeholder="name@company.com"
             icon={<Mail className="w-4 h-4" />}
           />
@@ -86,6 +105,7 @@ export const AuthLoginForm: React.FC = () => {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onFocus={handlePrefetch}
               placeholder="••••••••••••"
               icon={<Lock className="w-4 h-4" />}
             />
@@ -103,10 +123,10 @@ export const AuthLoginForm: React.FC = () => {
 
           <Button
             type="submit"
-            isLoading={loading}
-            loadingText={t('authenticating')}
+            isLoading={loading || isRedirecting}
+            loadingText={isRedirecting ? 'Redirecting to Dashboard...' : t('authenticating')}
             size="lg"
-            className="w-full mt-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xl shadow-emerald-600/30"
+            className="w-full mt-2 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow-xl shadow-emerald-600/30 cursor-pointer"
             icon={<ArrowRight className="w-4 h-4" />}
           >
             {t('signInToPortal')}

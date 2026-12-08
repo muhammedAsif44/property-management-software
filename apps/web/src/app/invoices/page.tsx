@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
   FileText,
@@ -10,10 +10,8 @@ import {
   Eye,
   Download,
   Loader2,
-  Sparkles,
   CheckCircle2,
   Clock,
-  Wand2,
   Code2,
   Palette,
   Search,
@@ -60,8 +58,10 @@ import {
   useTemplatesQuery,
   useSaveDraftTemplateMutation,
   usePublishTemplateMutation,
+  useTemplatePlaceholdersQuery,
 } from '@/features/invoices/api/use-invoices';
-import { invoiceService } from '@/features/invoices/services/invoice.service';
+import { invoiceService, InvoiceMode } from '@/features/invoices/services/invoice.service';
+import { buildBrandedTemplate } from '@/features/invoices/lib/branded-template';
 import { useBookingsQuery } from '@/features/bookings/api/use-bookings';
 import { usePropertyStore } from '@/features/properties';
 import { Booking } from '@/features/bookings/types/booking.types';
@@ -331,8 +331,75 @@ export default function InvoicesPage() {
   const [paymentCurrentPage, setPaymentCurrentPage] = useState(1);
   const [paymentPageSize, setPaymentPageSize] = useState(10);
 
+  // What is saved: placeholders + conditional sections, never the sample numbers shown in visual mode.
+  const brandedTemplateHtml = useMemo(
+    () =>
+      buildBrandedTemplate({
+        accentColor,
+        invoiceTitle,
+        footerNote,
+        propertyGst,
+        showBankDetails,
+        bankAccountName,
+        bankName,
+        bankAccountNum,
+        bankIfsc,
+        logoUrl,
+      }),
+    [accentColor, invoiceTitle, footerNote, propertyGst, showBankDetails, bankAccountName, bankName, bankAccountNum, bankIfsc, logoUrl],
+  );
+  const templateHtmlToSave = editorMode === 'code' && customHtml ? customHtml : brandedTemplateHtml;
+
+  // Code mode: the server renders the template with sample data, so the preview matches real invoices.
+  const [codePreviewMode, setCodePreviewMode] = useState<InvoiceMode>('GUEST');
+  const [isSampleDownloading, setIsSampleDownloading] = useState(false);
+  const [codePreviewHtml, setCodePreviewHtml] = useState('');
+  const codeEditorRef = useRef<HTMLTextAreaElement>(null);
+  const placeholdersQuery = useTemplatePlaceholdersQuery();
+  const saveDraftMutation = useSaveDraftTemplateMutation();
+  const publishTemplateMutation = usePublishTemplateMutation();
+
+  useEffect(() => {
+    if (editorMode !== 'code' || !customHtml) return;
+    const timer = setTimeout(() => {
+      invoiceService
+        .renderTemplatePreview(customHtml, codePreviewMode, true)
+        .then((res) => setCodePreviewHtml(res?.previewHtml ?? ''))
+        .catch(() => setCodePreviewHtml(''));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [editorMode, customHtml, codePreviewMode]);
+
+  const insertPlaceholder = (token: string) => {
+    const el = codeEditorRef.current;
+    const base = customHtml || brandedTemplateHtml;
+    const start = el?.selectionStart ?? base.length;
+    const end = el?.selectionEnd ?? base.length;
+    setCustomHtml(base.slice(0, start) + token + base.slice(end));
+    setEditorMode('code');
+    setHasUnsavedChanges(true);
+  };
+
+  const handleSaveTemplate = () => {
+    saveDraftMutation.mutate(
+      {
+        name: templateName,
+        htmlContent: templateHtmlToSave,
+        themeConfig: { accentColor, invoiceTitle, footerNote, showBankDetails, source: editorMode },
+      },
+      {
+        onSuccess: (res: any) => {
+          const id = res?.template?.id ?? res?.data?.template?.id;
+          if (!id) return;
+          // Publishing makes it the template every new invoice from this organization uses.
+          publishTemplateMutation.mutate(id, { onSuccess: () => setHasUnsavedChanges(false) });
+        },
+      },
+    );
+  };
+
   const previewHtml = useMemo(() => {
-    if (editorMode === 'code' && customHtml) return customHtml;
+    if (editorMode === 'code' && customHtml) return codePreviewHtml || customHtml;
     return generateTemplateHtml({
       propertyName,
       propertyAddress,
@@ -351,6 +418,7 @@ export default function InvoicesPage() {
   }, [
     editorMode,
     customHtml,
+    codePreviewHtml,
     propertyName,
     propertyAddress,
     propertyGst,
@@ -369,11 +437,10 @@ export default function InvoicesPage() {
   const handleRowDownload = async (invoiceId: string, invoiceNumber: string) => {
     try {
       setDownloadingInvoiceId(invoiceId);
-      toast.info('Starting PDF download...', 'Invoice PDF');
       await invoiceService.downloadInvoice(invoiceId, invoiceNumber);
-      toast.success('Invoice PDF downloaded successfully', 'Downloaded');
+      toast.success('The PDF is in your downloads.', 'Downloaded');
     } catch (err: any) {
-      toast.error(err.message || 'Failed to download PDF', 'Download Error');
+      toast.error(err?.message || 'The PDF could not be downloaded.', 'Download failed');
     } finally {
       setDownloadingInvoiceId(null);
     }
@@ -1440,14 +1507,34 @@ export default function InvoicesPage() {
                     )}
 
                     <button
-                      onClick={() => {
-                        setHasUnsavedChanges(false);
-                        toast.success('Template configuration saved successfully!', 'Saved');
+                      type="button"
+                      onClick={async () => {
+                        setIsSampleDownloading(true);
+                        try {
+                          await invoiceService.downloadTemplateSamplePdf(templateHtmlToSave, codePreviewMode, true);
+                        } catch (err: any) {
+                          toast.error(err?.message || 'The sample PDF could not be made.', 'Download failed');
+                        } finally {
+                          setIsSampleDownloading(false);
+                        }
                       }}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                      disabled={isSampleDownloading}
+                      title="Download this design as a PDF, filled with sample guest data"
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {isSampleDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                      <span>Sample PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSaveTemplate}
+                      disabled={saveDraftMutation.isPending || publishTemplateMutation.isPending}
+                      title="Saves the template and uses it for every new invoice"
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      <span>Save Template</span>
+                      <span>{saveDraftMutation.isPending || publishTemplateMutation.isPending ? 'Saving' : 'Save and use'}</span>
                     </button>
                   </div>
                 </div>
@@ -1793,10 +1880,28 @@ export default function InvoicesPage() {
                     {/* SUB-TAB 7: ADVANCED */}
                     {editorSubTab === 'advanced' && (
                       <div className="space-y-3">
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">HTML Code Source</label>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label htmlFor="template-code" className="block font-bold text-slate-700 dark:text-slate-300">HTML template</label>
+                          <div role="group" aria-label="Preview as" className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+                            {(['GUEST', 'AGENCY', 'CANCELLATION'] as const).map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                aria-pressed={codePreviewMode === m}
+                                onClick={() => setCodePreviewMode(m)}
+                                className={`px-2.5 py-1 rounded-md ${codePreviewMode === m ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs' : 'text-slate-500'}`}
+                              >
+                                {m === 'GUEST' ? 'Guest' : m === 'AGENCY' ? 'Agency' : 'Cancellation'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                         <textarea
+                          id="template-code"
+                          ref={codeEditorRef}
+                          spellCheck={false}
                           rows={12}
-                          value={customHtml || previewHtml}
+                          value={customHtml || brandedTemplateHtml}
                           onChange={(e) => {
                             setCustomHtml(e.target.value);
                             setEditorMode('code');
@@ -1804,6 +1909,38 @@ export default function InvoicesPage() {
                           }}
                           className="w-full p-3 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl focus:outline-none resize-none leading-relaxed"
                         />
+                        <div>
+                          <p className="font-bold text-slate-700 dark:text-slate-300 mb-1.5">Placeholders</p>
+                          <p className="text-[11px] text-slate-500 mb-2">Click one to insert it where the cursor is.</p>
+                          <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                            {(placeholdersQuery.data?.placeholders ?? []).map((ph) => (
+                              <button
+                                key={ph.key}
+                                type="button"
+                                title={ph.description}
+                                onClick={() => insertPlaceholder(ph.key)}
+                                className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-[10.5px] text-slate-700 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950"
+                              >
+                                {ph.key}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="font-bold text-slate-700 dark:text-slate-300 mt-3 mb-1.5">Show a part only sometimes</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(placeholdersQuery.data?.conditions ?? []).map((c) => (
+                              <button
+                                key={c.name}
+                                type="button"
+                                title={c.usage}
+                                onClick={() => insertPlaceholder(`{{#${c.name}}}\n\n{{/${c.name}}}`)}
+                                className="px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-950/50 font-mono text-[10.5px] text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                              >
+                                {c.name}
+                              </button>
+                            ))}
+                          </div>
+                          {placeholdersQuery.isError && <p className="text-[11px] text-rose-600 mt-2">Could not load the placeholder list.</p>}
+                        </div>
                       </div>
                     )}
                   </div>

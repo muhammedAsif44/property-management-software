@@ -20,14 +20,10 @@ export interface SectionBreadcrumb {
 }
 
 interface SectionHeaderProps {
-  /** Lucide icon for the section */
-  icon: LucideIcon;
   /** Section title (e.g. "Reservations Feed") */
   title: string;
   /** Short contextual description */
   description?: string;
-  /** Optional breadcrumb hierarchy context (e.g. { parent: "Booking Management" }) */
-  breadcrumb?: SectionBreadcrumb;
   /** Right-side action buttons */
   actions?: React.ReactNode;
   /** Optional genuine page-level sub-navigation tabs */
@@ -35,52 +31,21 @@ interface SectionHeaderProps {
 }
 
 export const SectionHeader: React.FC<SectionHeaderProps> = ({
-  icon: Icon,
   title,
   description,
-  breadcrumb,
   actions,
   tabs,
 }) => {
   const pathname = usePathname();
 
   return (
-    <div className="bg-white dark:bg-[#09100d] border-b border-slate-200/80 dark:border-slate-800/80 shrink-0">
-      {/* Section Title Bar */}
-      <div className="px-4 lg:px-6 py-2.5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/60 dark:border-emerald-800/60 flex items-center justify-center shrink-0">
-            <Icon className="w-3.5 h-3.5 text-[#0B6E4F] dark:text-emerald-400" />
-          </div>
-          <div className="min-w-0">
-            {breadcrumb && (
-              <div className="text-[10px] font-bold text-[#0B6E4F] dark:text-emerald-400 tracking-wider uppercase flex items-center gap-1.5 leading-none mb-0.5">
-                {breadcrumb.parentHref ? (
-                  <Link href={breadcrumb.parentHref} className="hover:underline">
-                    {breadcrumb.parent}
-                  </Link>
-                ) : (
-                  <span>{breadcrumb.parent}</span>
-                )}
-                <span className="text-slate-300 dark:text-slate-700">•</span>
-              </div>
-            )}
-            <h1 className="text-[13px] font-bold text-slate-900 dark:text-slate-100 tracking-tight truncate leading-tight">
-              {title}
-            </h1>
-            {description && (
-              <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 truncate leading-tight mt-0.5">
-                {description}
-              </p>
-            )}
-          </div>
+    <div className="shrink-0">
+      <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-5 lg:px-6">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{title}</h1>
+          {description && <p className="mt-0.5 text-[13px] text-slate-500 dark:text-slate-400">{description}</p>}
         </div>
-
-        {actions && (
-          <div className="flex items-center gap-2 shrink-0">
-            {actions}
-          </div>
-        )}
+        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
 
       {/* Optional Genuine Page-Level Sub-Navigation Tabs */}

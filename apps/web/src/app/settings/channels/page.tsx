@@ -1,10 +1,10 @@
 'use client';
 
 import React from 'react';
-import { AppShell } from '@/components/app-shell';
+import { SettingsShell } from '@/components/settings/settings-shell';
 import { usePropertyStore, useActivePropertyQuery } from '@/features/properties';
 import { ChannelManagerDashboard } from '@/features/channels/components/channel-manager-dashboard';
-import { Building2, Globe } from 'lucide-react';
+import { Building2 } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 
 export default function ChannelsPage() {
@@ -13,13 +13,7 @@ export default function ChannelsPage() {
   const { t } = useTranslation();
 
   return (
-    <AppShell
-      sectionIcon={Globe}
-      breadcrumb={{ parent: t('channelManagerTitle') || 'Channel Manager & OTAs' }}
-      sectionTitle={t('channelManager') || 'OTA Channel Manager'}
-      sectionDescription="Real-time 2-way ARI channel synchronization with global OTAs"
-      layout="wide"
-    >
+    <SettingsShell title="Channels" description="Booking.com, Expedia and other booking sites." module="channels">
       {!activeProperty ? (
         <div className="flex flex-col items-center justify-center min-h-[50vh] p-6 text-center space-y-4 min-w-0">
           <div className="p-4 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-amber-500 shadow-sm">
@@ -33,6 +27,6 @@ export default function ChannelsPage() {
           <ChannelManagerDashboard propertyId={activeProperty.id} />
         </div>
       )}
-    </AppShell>
+    </SettingsShell>
   );
 }

@@ -1,122 +1,127 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { authService } from '@/features/auth';
-import { usePropertyStore } from '@/features/properties';
-import { useTranslation, LanguageSwitcher } from '@/lib/i18n';
-import { Skeleton } from '@/components/ui/skeleton';
+import React, { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { Menu, WifiOff } from 'lucide-react';
+import { LanguageSwitcher } from '@/lib/i18n';
 import { NotificationInbox } from '@/features/notifications/components/notification-inbox';
+import { PropertySwitcher } from '@/features/properties';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { useTheme } from '@/lib/theme/theme-context';
-import { SplitFlapText } from '@/components/ui/split-flap-text';
+import { useUiStore } from '@/lib/store/use-ui-store';
 
-export const AppHeader: React.FC = () => {
-  const { t } = useTranslation();
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
-  const activeProperty = usePropertyStore((state) => state.activeProperty);
+interface AppHeaderProps {
+  parent?: string;
+  title: string;
+}
 
-  const { data: profileData } = useQuery({
-    queryKey: ['auth', 'profile'],
-    queryFn: () => authService.getProfile(),
-    staleTime: 60000,
-    retry: false,
-  });
+/**
+ * Thin progress line under the top bar. It starts the moment an internal link is clicked and
+ * finishes when the new page is on screen, so a click always gives instant feedback.
+ */
+function RouteProgress() {
+  const pathname = usePathname();
+  const [state, setState] = useState<'idle' | 'loading' | 'done'>('idle');
 
-  const user = profileData?.user || profileData?.data?.user || profileData;
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement).closest('a');
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      setState('loading');
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
 
-  const getDisplayName = () => {
-    return user?.name || user?.owner?.fullName || user?.fullName || user?.email?.split('@')[0] || 'User';
-  };
+  useEffect(() => {
+    setState((s) => (s === 'loading' ? 'done' : s));
+    const id = setTimeout(() => setState('idle'), 300);
+    return () => clearTimeout(id);
+  }, [pathname]);
 
-  const getInitial = () => {
-    const name = user?.name || user?.email;
-    return name ? name.charAt(0).toUpperCase() : 'U';
-  };
+  if (state === 'idle') return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute bottom-0 left-0 h-0.5 bg-emerald-600 motion-safe:transition-[width,opacity] ${
+        state === 'loading' ? 'w-2/3 opacity-100 duration-[2500ms] ease-out' : 'w-full opacity-0 duration-300'
+      }`}
+    />
+  );
+}
 
-  const propertyName = activeProperty?.name
-    ? activeProperty.name.toUpperCase().slice(0, 12)
-    : 'AZURA RESORT';
+export const AppHeader: React.FC<AppHeaderProps> = ({ parent, title }) => {
+  const setMobileOpen = useUiStore((s) => s.setMobileNavOpen);
+  const [offline, setOffline] = useState(false);
+  const [today, setToday] = useState('');
 
-  const headerWords = useMemo(() => {
-    return [propertyName, 'SYSTEM SYNCED', '2WAY ARI LIVE', 'ALL ROOMS OK'];
-  }, [propertyName]);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    // Front desk staff work by date; show today's, in the local format.
+    setToday(new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }));
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
 
   return (
-    <header className="h-14 bg-white/95 dark:bg-[#09100d]/95 backdrop-blur-xl border-b border-divider sticky top-0 z-30 px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0 transition-colors duration-150">
-      {/* Left: Active Property Context */}
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        {!activeProperty ? (
-          <div className="space-y-1">
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-        ) : (
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight truncate">
-              {activeProperty.name}
-            </h2>
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5 truncate">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-              {activeProperty.city ? `${activeProperty.city}, ${activeProperty.country || 'IN'}` : t('activeManagementHub')}
-            </p>
-          </div>
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-2 backdrop-blur dark:border-slate-800 dark:bg-[#09100d]/95 sm:px-3 lg:px-5">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Open navigation"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-slate-300 lg:hidden"
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
+        </button>
+
+        <PropertySwitcher />
+
+        <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-slate-200 dark:bg-slate-800 md:block" />
+        <nav aria-label="Breadcrumb" className="hidden min-w-0 md:block">
+          <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            {parent && (
+              <li className="hidden shrink-0 text-slate-500 dark:text-slate-400 xl:block">
+                {parent}
+                <span aria-hidden="true" className="pl-1.5 text-slate-300 dark:text-slate-600">/</span>
+              </li>
+            )}
+            <li aria-current="page" className="truncate font-semibold text-slate-900 dark:text-slate-100">
+              {title}
+            </li>
+          </ol>
+        </nav>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <span role="status" className="contents">
+          {offline && (
+            <span className="flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" /> Offline
+            </span>
+          )}
+        </span>
+        {today && (
+          <time
+            dateTime={new Date().toISOString().slice(0, 10)}
+            className="mr-1 hidden rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300 lg:block"
+          >
+            {today}
+          </time>
         )}
-      </div>
-
-      {/* Right: Global actions cluster */}
-      <div className="flex items-center gap-2 shrink-0">
-        {/* Live Socket Realtime SplitFlap Signal Indicator */}
-        <div
-          className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50/80 dark:bg-emerald-950/80 border border-emerald-200/90 dark:border-emerald-800/80 shadow-2xs overflow-hidden"
-          title={`Multi-device live real-time synchronization active for ${activeProperty?.name || 'Property'}`}
-        >
-          <span className="relative flex h-2 w-2 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          <div className="flex items-center overflow-hidden">
-            <SplitFlapText
-              words={headerWords}
-              flipDuration={0.12}
-              stagger={0.05}
-              cycleDelay={3200}
-              tileColor={isDark ? '#09100d' : '#f1f5f9'}
-              textColor={isDark ? '#10b981' : '#047857'}
-              tileRadius={5}
-              gap={3}
-              fontSize={13}
-              showSplitLine={false}
-              loop
-            />
-          </div>
-        </div>
-
-        {/* Dark / Light Mode Theme Toggle */}
         <ThemeToggle />
-
-        {/* Language Switcher */}
         <LanguageSwitcher />
-
-        {/* Notifications */}
         <NotificationInbox />
-
-        <div className="w-px h-5 bg-divider mx-1" aria-hidden="true" />
-
-        {/* User Avatar → Settings */}
-        <Link
-          href="/settings"
-          className="interactive flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-800 text-white hover:bg-emerald-900 border border-emerald-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 shadow-xs"
-          title={`${t('settings')} — ${getDisplayName()}`}
-          aria-label={`${t('settings')} — ${getDisplayName()}`}
-        >
-          <span className="font-extrabold text-xs">
-            {getInitial()}
-          </span>
-        </Link>
       </div>
+
+      <RouteProgress />
     </header>
   );
 };

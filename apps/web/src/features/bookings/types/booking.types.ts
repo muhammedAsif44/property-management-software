@@ -147,6 +147,12 @@ export interface OccupancyCellBooking {
   status: BookingStatus;
   checkInDate: string;
   checkOutDate: string;
+  roomTypeId: string;
+  roomUnitId: string | null;
+  unitNumber: string | null;
+  channel: string;
+  adults: number;
+  children: number;
 }
 
 export interface OccupancyCell {
@@ -159,7 +165,9 @@ export interface OccupancyCell {
 }
 
 export interface OccupancyData {
-  roomTypes: BookingRoomType[];
+  roomTypes: (BookingRoomType & {
+    roomUnits: { id: string; unitNumber: string; cleanlinessStatus: string }[];
+  })[];
   dates: string[];
   occupancy: Record<string, Record<string, OccupancyCell>>;
   bookingsMap: Record<string, OccupancyCellBooking>;

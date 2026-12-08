@@ -8,7 +8,9 @@ import { PrismaService } from '../../../database/prisma.service';
 import { BookingHelperService } from './booking-helper.service';
 import { UpdateBookingDto } from '../dto/update-booking.dto';
 import { CancelBookingDto, RefundType } from '../dto/cancel-booking.dto';
-import { BookingStatus, TacStatus, CleanlinessStatus, TaskStatus, Prisma } from '@prisma/client';
+import { BookingStatus, TacStatus, CleanlinessStatus, TaskStatus, Prisma, PaymentMode } from '@prisma/client';
+import { computeBalanceDue } from '../../payments/balance.util';
+import { assertDayOpen, todayIst } from '../../finance/day-lock';
 
 @Injectable()
 export class BookingLifecycleService {
@@ -150,24 +152,26 @@ export class BookingLifecycleService {
           where: { bookingId },
           _sum: { amount: true },
         });
-        const totalPaidSoFar = paymentAggregate._sum.amount || advancePaid;
-        const newTotalAmount = baseAmount.add(gstAmount);
+        // Keep what sits on top of the room price (facilities, extra charges): only the room part changes.
+        const extras = Prisma.Decimal.max(
+          new Prisma.Decimal(0),
+          booking.totalAmount.minus(booking.baseAmount).minus(booking.gstAmount),
+        );
+        const newTotalAmount = baseAmount.add(gstAmount).add(extras);
 
         updateData.baseAmount = baseAmount;
         updateData.gstAmount = gstAmount;
         updateData.totalAmount = newTotalAmount;
         updateData.advancePaid = advancePaid;
-        updateData.balanceDue = newTotalAmount.sub(totalPaidSoFar);
+        updateData.balanceDue = computeBalanceDue(newTotalAmount, advancePaid, paymentAggregate._sum.amount);
       } else if (dto.advancePaid !== undefined) {
         const advancePaid = new Prisma.Decimal(dto.advancePaid);
         const paymentAggregate = await tx.payment.aggregate({
           where: { bookingId },
           _sum: { amount: true },
         });
-        const totalPaidSoFar = paymentAggregate._sum.amount || advancePaid;
-
         updateData.advancePaid = advancePaid;
-        updateData.balanceDue = booking.totalAmount.sub(totalPaidSoFar);
+        updateData.balanceDue = computeBalanceDue(booking.totalAmount, advancePaid, paymentAggregate._sum.amount);
       }
 
       // Update facilities if provided
@@ -273,12 +277,29 @@ export class BookingLifecycleService {
         },
       });
 
+      // Append-only ledger: a refund is a new negative row, never an edit of past payments.
+      if (refundAmount.greaterThan(0)) {
+        await assertDayOpen(tx, booking.propertyId, todayIst());
+        await tx.payment.create({
+          data: {
+            bookingId,
+            amount: refundAmount.negated(),
+            mode: PaymentMode.CASH,
+            referenceNote: `Cancellation refund${dto.cancellationReason ? `: ${dto.cancellationReason}` : ''}`,
+            paidAt: new Date(),
+            createdByUserId: userId,
+          },
+        });
+      }
+
       return tx.booking.update({
         where: { id: bookingId },
         data: {
           status: BookingStatus.CANCELLED,
           cancellationReason: dto.cancellationReason,
           refundAmount,
+          // Nothing more is owed on a cancelled booking.
+          balanceDue: new Prisma.Decimal(0),
           tacStatus: booking.agencyId ? null : booking.tacStatus,
         },
         include: {

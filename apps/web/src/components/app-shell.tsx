@@ -4,6 +4,7 @@ import React from 'react';
 import { LucideIcon } from 'lucide-react';
 import { DashboardSidebar } from '@/components/dashboard-sidebar';
 import { AppHeader } from '@/components/app-header';
+import { NamePrompt } from '@/components/name-prompt';
 import { SectionHeader, SectionTab, SectionBreadcrumb } from '@/components/section-header';
 
 /**
@@ -13,14 +14,17 @@ import { SectionHeader, SectionTab, SectionBreadcrumb } from '@/components/secti
  * - "wide"    — max-w-[1600px]. Data tables, invoice lists, booking feeds.
  * - "full"    — No max-width constraint. Calendars, tape charts, visual tools.
  * - "narrow"  — max-w-4xl (896px). Focused forms, approval queues, detail views.
+ * - "workspace" — No section header, no padding, no width cap. The child owns the
+ *                 whole area under the app header (used by Settings: rail + scroll pane).
  */
-export type AppShellLayout = 'standard' | 'wide' | 'full' | 'narrow';
+export type AppShellLayout = 'standard' | 'wide' | 'full' | 'narrow' | 'workspace';
 
 const LAYOUT_MAX_WIDTH: Record<AppShellLayout, string> = {
   standard: 'max-w-7xl',
   wide:     'max-w-[1600px]',
   full:     '',
   narrow:   'max-w-4xl',
+  workspace: '',
 };
 
 interface AppShellProps {
@@ -51,7 +55,6 @@ interface AppShellProps {
 
 export const AppShell: React.FC<AppShellProps> = ({
   children,
-  sectionIcon,
   sectionTitle,
   sectionDescription,
   breadcrumb,
@@ -70,31 +73,36 @@ export const AppShell: React.FC<AppShellProps> = ({
   const resolvedPadding = containerClassName ?? 'px-4 lg:px-6 py-5 lg:py-6';
 
   return (
-    <div className="min-h-screen bg-slate-50/50 dark:bg-[#080c0a] text-slate-900 dark:text-slate-100 font-sans antialiased flex relative">
+    <div className="app-skin min-h-screen bg-slate-100 dark:bg-[#080c0a] text-slate-900 dark:text-slate-100 font-sans antialiased flex relative">
       {/* Persistent Left Navigation Sidebar */}
       <DashboardSidebar />
+      <NamePrompt />
 
       {/* Main App Layout Shell */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Global Top Header — Property, Sync, Language, Notifications, Avatar */}
-        <AppHeader />
+        <AppHeader parent={breadcrumb?.parent} title={sectionTitle} />
 
-        {/* Section Header — Title, Description, Breadcrumb, Actions, Sub-Navigation Tabs */}
-        <SectionHeader
-          icon={sectionIcon}
-          title={sectionTitle}
-          description={sectionDescription}
-          breadcrumb={breadcrumb}
-          actions={sectionActions}
-          tabs={sectionTabs}
-        />
+        {layout === 'workspace' ? (
+          <main className="flex-1 w-full min-w-0">{children}</main>
+        ) : (
+          <>
+            {/* Section Header — Title, Description, Breadcrumb, Actions, Sub-Navigation Tabs */}
+            <SectionHeader
+              title={sectionTitle}
+              description={sectionDescription}
+              actions={sectionActions}
+              tabs={sectionTabs}
+            />
 
-        {/* Content Viewport Container */}
-        <main className={`flex-1 w-full ${resolvedPadding}`}>
-          <div className={`${resolvedMaxWidth} mx-auto space-y-5`}>
-            {children}
-          </div>
-        </main>
+            {/* Content Viewport Container */}
+            <main className={`flex-1 w-full ${resolvedPadding}`}>
+              <div className={`${resolvedMaxWidth} mx-auto space-y-5`}>
+                {children}
+              </div>
+            </main>
+          </>
+        )}
       </div>
     </div>
   );

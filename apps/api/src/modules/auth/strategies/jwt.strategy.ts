@@ -4,6 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../../../database/prisma.service';
+import { getCachedAuthUser, setCachedAuthUser } from './auth-user-cache';
 
 export interface JwtPayload {
   sub: string;
@@ -31,11 +32,17 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload) {
+    // Checks below already passed for this user within the last few seconds.
+    const cached = getCachedAuthUser<Record<string, unknown>>(payload.sub);
+    if (cached) return cached;
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
         id: true,
         email: true,
+        fullName: true,
+        phone: true,
         role: true,
         approvalStatus: true,
         rejectionReason: true,
@@ -47,6 +54,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
             id: true,
             name: true,
             slug: true,
+            subscriptionStatus: true,
           },
         },
         owner: {
@@ -67,6 +75,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Your account has been deactivated or suspended');
     }
 
+    // Suspended tenant (CANCELLED): existing access tokens stop working immediately.
+    if (user.role !== 'SUPER_ADMIN' && user.organization?.subscriptionStatus === 'CANCELLED') {
+      throw new UnauthorizedException('Your organization has been suspended. Contact support to restore access.');
+    }
+
     if (user.approvalStatus === 'PENDING') {
       throw new UnauthorizedException('Your account is pending admin approval. Please wait for a Super Admin to review your application.');
     }
@@ -76,10 +89,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException(`Your registration request was rejected${reason}`);
     }
 
-    return {
+    const authUser = {
       ...user,
-      fullName: user.owner?.fullName || user.email,
+      fullName: user.owner?.fullName || user.fullName || user.email,
+      // Staff invited by email only have no name yet; the web app asks for one after sign-in.
+      needsName: !user.owner?.fullName && !user.fullName,
       organizationName: user.organization?.name || '',
     };
+    setCachedAuthUser(user.id, authUser);
+    return authUser;
   }
 }

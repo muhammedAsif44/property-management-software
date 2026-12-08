@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { rolesOrganizationId } from '../access/roles-organization';
 import { PrismaService } from '../../database/prisma.service';
 import { StaffInvitationService } from './services/staff-invitation.service';
 import { StaffManagementService } from './services/staff-management.service';
@@ -71,7 +72,11 @@ export class StaffService {
       throw new NotFoundException('Target property not found');
     }
 
-    const isOwner = user.owner?.id === property.ownerId || user.role === UserRole.OWNER || user.role === UserRole.SUPER_ADMIN;
+    // Having the OWNER role is not enough: it must be this owner's property or organization.
+    const isOwner =
+      user.role === UserRole.SUPER_ADMIN ||
+      user.owner?.id === property.ownerId ||
+      (user.role === UserRole.OWNER && user.organizationId === property.organizationId);
 
     let isManager = false;
     if (!isOwner) {
@@ -89,6 +94,13 @@ export class StaffService {
     }
 
     return { callerUser: user, property, isOwner, isManager };
+  }
+
+  /** Access check against the property the staff member actually belongs to. */
+  private async resolveForStaff(userId: string, staffId: string) {
+    const staff = await this.prisma.staffMember.findUnique({ where: { id: staffId }, select: { propertyId: true } });
+    if (!staff) throw new NotFoundException('Staff member not found');
+    return this.resolveCallerProperty(userId, staff.propertyId);
   }
 
   /**
@@ -111,11 +123,13 @@ export class StaffService {
           select: {
             id: true,
             email: true,
+            fullName: true,
             phone: true,
             role: true,
             isActive: true,
             approvalStatus: true,
             lastLoginAt: true,
+            customRole: { select: { id: true, name: true } },
           },
         },
         invitedByOwner: {
@@ -143,15 +157,16 @@ export class StaffService {
    * 3. Update Staff Role (Delegated)
    */
   async updateStaffRole(userId: string, staffId: string, dto: UpdateStaffRoleDto) {
-    const { property } = await this.resolveCallerProperty(userId);
-    return this.managementService.updateStaffRole(property.id, staffId, dto);
+    const { property, callerUser } = await this.resolveForStaff(userId, staffId);
+    const rolesOrg = await rolesOrganizationId(this.prisma, callerUser);
+    return this.managementService.updateStaffRole(property.id, staffId, dto, rolesOrg);
   }
 
   /**
    * 4. Suspend Staff Member (Delegated)
    */
   async suspendStaff(userId: string, staffId: string) {
-    const { property } = await this.resolveCallerProperty(userId);
+    const { property } = await this.resolveForStaff(userId, staffId);
     return this.managementService.suspendStaff(property.id, staffId);
   }
 
@@ -159,7 +174,7 @@ export class StaffService {
    * 5. Reactivate Staff Member (Delegated)
    */
   async reactivateStaff(userId: string, staffId: string) {
-    const { property } = await this.resolveCallerProperty(userId);
+    const { property } = await this.resolveForStaff(userId, staffId);
     return this.managementService.reactivateStaff(property.id, staffId);
   }
 
@@ -167,7 +182,7 @@ export class StaffService {
    * 6. Resend Invitation Email
    */
   async resendInvite(userId: string, staffId: string) {
-    const { property } = await this.resolveCallerProperty(userId);
+    const { property } = await this.resolveForStaff(userId, staffId);
     return this.invitationService.resendInvite(property.id, staffId);
   }
 
@@ -175,7 +190,7 @@ export class StaffService {
    * 7. Permanently Delete Staff Member (Delegated - Owner Only)
    */
   async deleteStaffPermanently(userId: string, staffId: string) {
-    const { isOwner, property } = await this.resolveCallerProperty(userId);
+    const { isOwner, property } = await this.resolveForStaff(userId, staffId);
     return this.managementService.deleteStaffPermanently(isOwner, property.id, staffId);
   }
 }

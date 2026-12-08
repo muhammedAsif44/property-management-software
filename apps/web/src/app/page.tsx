@@ -9,12 +9,12 @@ import {
   Users,
   Zap,
   BarChart3,
-  Sparkles,
   Receipt,
   ArrowRight,
   CheckCircle2,
   CalendarDays,
   ShieldCheck,
+  Hotel,
 } from 'lucide-react';
 
 export default function HomePage() {
@@ -165,7 +165,7 @@ export default function HomePage() {
             {/* Product Feature 3 */}
             <div className="p-6 bg-[#0b1510]/80 backdrop-blur-2xl rounded-3xl border border-[#1d3329] hover:border-emerald-500/50 shadow-xl transition-all duration-300 group">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform duration-200 border border-emerald-500/30">
-                <Sparkles className="w-6 h-6" />
+                <Hotel className="w-6 h-6" />
               </div>
               <h3 className="font-bold text-white text-base">Live Housekeeping Radar</h3>
               <p className="text-emerald-100/70 text-xs mt-2 leading-relaxed font-medium">

@@ -4,33 +4,35 @@ import React, { useState } from 'react';
 import { useTranslation } from '@/lib/i18n';
 import { useOtaChannels, useConnectChannel, useSyncAri, useSimulateOtaWebhook } from '../api/use-channels';
 import { SpotlightCard } from '@/components/ui/spotlight-card';
-import { 
-  Globe, 
-  RefreshCw, 
-  CheckCircle2, 
-  Zap, 
-  TrendingUp, 
-  PlusCircle, 
-  Flag, 
-  SlidersHorizontal, 
-  X, 
-  Key, 
-  Hash, 
-  Layers, 
+import { buttonStyles, panelStyles } from '@/components/ui/panel';
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
+import { useSettingsPane } from '@/components/settings/settings-shell';
+import {
+  Globe,
+  RefreshCw,
+  CheckCircle2,
+  Zap,
+  TrendingUp,
+  PlusCircle,
+  Flag,
+  SlidersHorizontal,
+  X,
+  Key,
+  Hash,
+  Layers,
   MoreVertical,
   ArrowUpRight,
   Radio,
   Check,
   Activity,
   Calendar,
-  Sparkles,
   ShieldCheck,
   AlertTriangle,
   FileText,
   Clock,
   ArrowRight,
   ExternalLink,
-  Plus
+  Plus,
 } from 'lucide-react';
 
 interface Props {
@@ -159,6 +161,11 @@ export const ChannelManagerDashboard: React.FC<Props> = ({ propertyId }) => {
   const simulateWebhook = useSimulateOtaWebhook();
 
   const [activeTab, setActiveTab] = useState<'channels' | 'logs' | 'pricing'>('channels');
+  const { scrollPaneTop } = useSettingsPane();
+  const changeTab = (tab: 'channels' | 'logs' | 'pricing') => {
+    setActiveTab(tab);
+    scrollPaneTop();
+  };
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [openDropdownKey, setOpenDropdownKey] = useState<string | null>(null);
 
@@ -175,7 +182,7 @@ export const ChannelManagerDashboard: React.FC<Props> = ({ propertyId }) => {
   const connectedCount = channels?.filter((c) => c.isConnected).length || 0;
   const indianActiveCount = OTA_CATALOG.filter((meta) => meta.category === 'INDIAN' && (channels?.some((c) => c.channel === meta.key && c.isConnected) ?? true)).length;
   const globalActiveCount = OTA_CATALOG.filter((meta) => meta.category === 'GLOBAL' && (channels?.some((c) => c.channel === meta.key && c.isConnected) ?? true)).length;
-  const totalImported = channels?.reduce((acc, curr) => acc + (curr.totalBookingsImported || 0), 0) || 405;
+  const totalImported = channels?.reduce((acc, curr) => acc + (curr.totalBookingsImported || 0), 0) || 0;
 
   const handleSyncAll = async () => {
     try {
@@ -330,7 +337,7 @@ export const ChannelManagerDashboard: React.FC<Props> = ({ propertyId }) => {
                 <button
                   onClick={() => {
                     setOpenDropdownKey(null);
-                    setActiveTab('logs');
+                    changeTab('logs');
                   }}
                   className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-[#16241e] font-semibold flex items-center gap-2"
                 >
@@ -428,169 +435,52 @@ export const ChannelManagerDashboard: React.FC<Props> = ({ propertyId }) => {
   };
 
   return (
-    <div className="space-y-6 w-full min-w-0">
-      {/* 1. Header Section */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5 min-w-0">
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex items-center gap-3 flex-wrap min-w-0">
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20 shrink-0">
-              <Globe className="w-5 h-5" />
+    <div className="space-y-5 w-full min-w-0">
+      {/* Summary and actions: one compact row so the tabs and their content start near the top. */}
+      <div className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3.5 ${panelStyles}`}>
+        <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+          {[
+            { label: t('connectedChannels') || 'Connected', value: `${connectedCount} of ${OTA_CATALOG.length}` },
+            { label: t('indianOtasActive') || 'Indian sites live', value: indianActiveCount },
+            { label: t('globalOtasActive') || 'Global sites live', value: globalActiveCount },
+            { label: t('importedBookings') || 'Imported bookings', value: totalImported },
+          ].map((stat) => (
+            <div key={stat.label} className="flex items-baseline gap-2">
+              <dt className="text-slate-500 dark:text-slate-400">{stat.label}</dt>
+              <dd className="text-sm font-bold tabular-nums text-slate-900 dark:text-white">{stat.value}</dd>
             </div>
-            <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight min-w-0 truncate">
-              {t('channelManager')}
-            </h2>
-            <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20 shrink-0 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{t('twoWayInstantSync') || '2-Way Instant Sync'}</span>
-            </span>
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 font-medium min-w-0 leading-relaxed">
-            {t('channelManagerDesc')}
-          </p>
-        </div>
+          ))}
+        </dl>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-3 shrink-0 flex-wrap">
-          <button
-            onClick={handleTestWebhook}
-            disabled={simulateWebhook.isPending}
-            className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition flex items-center gap-2 shadow-2xs shrink-0"
-          >
-            <Zap className="w-4 h-4 text-amber-500 shrink-0" />
-            <span className="truncate">{t('testSandboxWebhook') || 'Test Sandbox Webhook'}</span>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button type="button" onClick={handleTestWebhook} disabled={simulateWebhook.isPending} className={buttonStyles.outline}>
+            <Zap className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+            {t('testSandboxWebhook') || 'Test sandbox webhook'}
           </button>
-
-          <button
-            onClick={handleSyncAll}
-            disabled={syncAri.isPending}
-            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition flex items-center gap-2 shrink-0"
-          >
-            <RefreshCw className={`w-4 h-4 ${syncAri.isPending ? 'animate-spin' : ''} shrink-0`} />
-            <span className="truncate">{syncAri.isPending ? t('otaSyncing') : t('forceAllSync') || 'Force All Sync'}</span>
+          <button type="button" onClick={handleSyncAll} disabled={syncAri.isPending} className={buttonStyles.primary}>
+            <RefreshCw className={`h-3.5 w-3.5 ${syncAri.isPending ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {syncAri.isPending ? t('otaSyncing') : t('forceAllSync') || 'Sync all channels'}
           </button>
         </div>
       </div>
 
-      {/* 2. Top Compact Operational Summary Metrics (SaaS Style) */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5 min-w-0">
-        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-1 min-w-0 shadow-2xs">
-          <div className="flex items-center justify-between min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
-              {t('connectedChannels')}
-            </span>
-            <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white flex items-center gap-2 shrink-0">
-            {connectedCount || 9} / {OTA_CATALOG.length}
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">All channels connected</p>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-1 min-w-0 shadow-2xs">
-          <div className="flex items-center justify-between min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
-              {t('indianOtasActive') || 'Indian OTAs Active'}
-            </span>
-            <Flag className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-          </div>
-          <div className="text-xl font-black text-amber-600 dark:text-amber-400 shrink-0">
-            {indianActiveCount}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">Live & 2-way syncing</p>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-1 min-w-0 shadow-2xs">
-          <div className="flex items-center justify-between min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
-              {t('globalOtasActive') || 'Global OTAs Active'}
-            </span>
-            <Globe className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-          </div>
-          <div className="text-xl font-black text-blue-600 dark:text-blue-400 shrink-0">
-            {globalActiveCount}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">Live & 2-way syncing</p>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-1 min-w-0 shadow-2xs">
-          <div className="flex items-center justify-between min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
-              {t('importedBookings')}
-            </span>
-            <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white font-mono shrink-0">
-            {totalImported}
-          </div>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">Last 7 days</p>
-        </div>
-
-        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 space-y-1 min-w-0 shadow-2xs col-span-2 md:col-span-1">
-          <div className="flex items-center justify-between min-w-0">
-            <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
-              {t('lastSyncTime') || 'Last Sync'}
-            </span>
-            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white shrink-0">
-            2 min ago
-          </div>
-          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 truncate font-semibold">
-            {t('autoSyncLabel') || 'Next in 58 sec'}
-          </p>
-        </div>
-      </div>
-
-      {/* Alert banner if active message */}
       {successMsg && (
-        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-400 text-xs flex items-center gap-3 animate-in fade-in slide-in-from-top-2 min-w-0 shadow-xs">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span className="min-w-0 truncate font-bold">{successMsg}</span>
+        <div role="status" className="flex min-w-0 items-center gap-3 rounded-2xl bg-emerald-50 px-4 py-3 text-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate font-semibold">{successMsg}</span>
         </div>
       )}
 
-      {/* 3. Sub Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 min-w-0 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('channels')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${
-            activeTab === 'channels'
-              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 font-black'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-          }`}
-        >
-          <Globe className="w-4 h-4 shrink-0" />
-          <span>{t('activeOtaIntegrations')}</span>
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-bold">
-            {OTA_CATALOG.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('logs')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${
-            activeTab === 'logs'
-              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 font-black'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-          }`}
-        >
-          <Activity className="w-4 h-4 shrink-0" />
-          <span>Sync Health & Webhooks</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('pricing')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 shrink-0 ${
-            activeTab === 'pricing'
-              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 font-black'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4 shrink-0" />
-          <span>{t('pricingTiersTitle')}</span>
-        </button>
-      </div>
+      <SegmentedTabs<'channels' | 'logs' | 'pricing'>
+        label="Channel views"
+        value={activeTab}
+        onChange={changeTab}
+        options={[
+          { value: 'channels', label: t('activeOtaIntegrations'), icon: Globe, count: OTA_CATALOG.length },
+          { value: 'logs', label: 'Sync health and webhooks', icon: Activity },
+          { value: 'pricing', label: t('pricingTiersTitle'), icon: TrendingUp },
+        ]}
+      />
 
       {/* TAB 1: Channels Organization Sections */}
       {activeTab === 'channels' && (

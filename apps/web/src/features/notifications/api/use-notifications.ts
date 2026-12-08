@@ -29,12 +29,29 @@ export function useNotificationsQuery() {
           : Array.isArray(res)
             ? res
             : [];
+      // Server count covers every page, not just the 20 loaded here.
+      const meta = level1?.meta ?? level2?.meta;
+      const unreadCount: number = typeof meta?.unreadCount === 'number' ? meta.unreadCount : list.filter((n) => !n.isRead).length;
 
-      return list;
+      return { list, unreadCount };
     },
-    refetchInterval: 4000, // Poll every 4 seconds for rapid broadcast detection
+    // Live updates arrive over the socket ('notification_created'); polling is only a fallback.
+    refetchInterval: 30000,
     staleTime: 1000,
     refetchOnWindowFocus: true,
+  });
+}
+
+export function useMarkAllNotificationsRead() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () => {
+      await api.post(`/notifications/read-all`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [NOTIFICATIONS_QUERY_KEY] });
+    },
   });
 }
 
@@ -61,6 +78,7 @@ export function useCreateNotification() {
       type?: string;
       targetRole?: string;
       targetPropertyId?: string;
+      expiresAt?: string;
     }) => {
       await api.post('/admin/notifications', data);
     },
@@ -80,6 +98,7 @@ export function useBroadcastAnnouncement() {
       type?: string;
       targetRole?: string;
       organizationId?: string;
+      expiresAt?: string;
     }) => {
       await api.post('/admin/notifications/broadcast', data);
     },

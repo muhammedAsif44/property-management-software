@@ -6,10 +6,33 @@ export interface CreateTemplatePayload {
   themeConfig?: Record<string, any>;
 }
 
+/** GUEST: stay, GST and balance. AGENCY: commission breakdown. CANCELLATION: refund and forfeited amount. */
+export type InvoiceMode = 'GUEST' | 'AGENCY' | 'CANCELLATION';
+
+export interface TemplatePlaceholders {
+  placeholders: { key: string; description: string }[];
+  conditions: { name: string; usage: string }[];
+}
+
 export const invoiceService = {
-  async issueInvoice(bookingId: string) {
-    const raw = await httpClient.post<any>(`/bookings/${bookingId}/invoice`);
+  async issueInvoice(bookingId: string, mode: InvoiceMode = 'GUEST') {
+    const raw = await httpClient.post<any>(`/bookings/${bookingId}/invoice`, { mode });
     return raw?.data || raw;
+  },
+
+  async getTemplatePlaceholders(): Promise<TemplatePlaceholders> {
+    const raw = await httpClient.get<any>(`/invoice-templates/placeholders`);
+    return raw?.data || raw;
+  },
+
+  async renderTemplatePreview(htmlContent: string, mode: InvoiceMode, gstEnabled: boolean): Promise<{ previewHtml: string }> {
+    const raw = await httpClient.post<any>(`/invoice-templates/render-preview`, { htmlContent, mode, gstEnabled });
+    return raw?.data || raw;
+  },
+
+  /** Downloads the unsaved design, filled with sample data, as a PDF. */
+  async downloadTemplateSamplePdf(htmlContent: string, mode: InvoiceMode, gstEnabled: boolean) {
+    return httpClient.downloadFile('/invoice-templates/preview-pdf', 'invoice-design-sample.pdf', { htmlContent, mode, gstEnabled });
   },
 
   async generatePreview(bookingId: string, templateId?: string, isAgency = false) {

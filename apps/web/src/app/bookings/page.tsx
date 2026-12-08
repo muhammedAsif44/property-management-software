@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
+import { BookingChargesSection } from '@/features/bookings/components/booking-charges-section';
 import { AppShell } from '@/components/app-shell';
 import { SpotlightCard } from '@/components/ui/spotlight-card';
 import { FloatingDock } from '@/components/ui/floating-dock';
@@ -69,11 +70,15 @@ const AssignRoomUnitModal = dynamic(
   () => import('@/features/bookings/components/assign-room-unit-modal').then((m) => m.AssignRoomUnitModal),
   { ssr: false }
 );
+const BookingDetailsDrawer = (dynamic as any)(
+  () => import('@/features/bookings/components/booking-details-drawer').then((m) => m.BookingDetailsDrawer),
+  { ssr: false },
+);
 
 /* ══════════════════════════════════════════════════════════════════════════
    2. UTILITY HELPERS & CONFIGS
    ══════════════════════════════════════════════════════════════════════════ */
-export function formatGuestName(name: string): string {
+function formatGuestName(name: string): string {
   if (!name) return '';
   return name
     .trim()
@@ -82,7 +87,7 @@ export function formatGuestName(name: string): string {
     .join(' ');
 }
 
-export function getInitials(name: string): string {
+function getInitials(name: string): string {
   if (!name) return 'G';
   const parts = name.trim().split(/\s+/);
   if (parts.length >= 2) {
@@ -102,7 +107,7 @@ const AVATAR_COLOR_PALETTES = [
   'bg-cyan-700 text-white',
 ];
 
-export function getAvatarColor(name: string): string {
+function getAvatarColor(name: string): string {
   if (!name) return AVATAR_COLOR_PALETTES[0];
   let hash = 0;
   for (let i = 0; i < name.length; i++) {
@@ -112,7 +117,7 @@ export function getAvatarColor(name: string): string {
   return AVATAR_COLOR_PALETTES[idx];
 }
 
-export function extractUnitDisplay(b: any): string | null {
+function extractUnitDisplay(b: any): string | null {
   const raw = b?.roomUnit?.unitNumber || b?.unitNumber || b?.roomNumber;
   if (!raw) return null;
   // Prevent long UUID strings from ever rendering in unit tag
@@ -283,6 +288,22 @@ export default function BookingsPage() {
     if (Array.isArray(resData?.data)) return resData.data;
     return [];
   }, [resData]);
+
+  // Keep the open drawer in step with the list: charges and payments change its totals.
+  useEffect(() => {
+    if (!detailBooking) return;
+    const fresh = bookings.find((b) => b.id === detailBooking.id);
+    if (fresh && fresh !== detailBooking) setDetailBooking(fresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookings]);
+
+  // Deep link from other screens (cash book): /bookings?open=<bookingId> opens that booking,
+  // even when it is not on the current page of the list.
+  const [linkedBookingId, setLinkedBookingId] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('open');
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) setLinkedBookingId(id);
+  }, []);
 
   const totalBookingsCount = resData?.pagination?.total || bookings.length;
   const pageSize = filters.limit || 10;
@@ -1133,6 +1154,8 @@ export default function BookingsPage() {
                     </div>
                   </div>
                 </div>
+
+                <BookingChargesSection bookingId={detailBooking.id} status={detailBooking.status} />
               </div>
 
               {/* Drawer Footer Actions */}
@@ -1254,6 +1277,13 @@ export default function BookingsPage() {
           }}
         />
       </div>
+      <BookingDetailsDrawer
+        bookingId={linkedBookingId}
+        onClose={() => {
+          setLinkedBookingId(null);
+          router.replace('/bookings');
+        }}
+      />
     </AppShell>
   );
 }

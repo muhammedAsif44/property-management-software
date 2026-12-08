@@ -9,7 +9,7 @@ import {
   BedDouble,
   Plus,
   Calendar,
-  Sparkles,
+  ConciergeBell,
 } from 'lucide-react';
 
 export interface DockItem {
@@ -87,7 +87,7 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
     >
       {/* Label Indicator Header */}
       <div className="hidden md:flex items-center gap-1.5 pr-2.5 mr-1 border-r border-slate-200 dark:border-[#1d3329] text-[11px] font-bold text-slate-500 dark:text-slate-400">
-        <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
+        <ConciergeBell className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
         <span className="whitespace-nowrap">Reception Dock</span>
       </div>
 

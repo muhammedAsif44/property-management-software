@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
 import { InviteStaffDto } from '../dto/invite-staff.dto';
+import { forgetAuthUser } from '../../auth/strategies/auth-user-cache';
 import { UserRole, StaffRole, StaffStatus, ApprovalStatus } from '@prisma/client';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class StaffInvitationService {
    */
   async inviteStaff(userId: string, property: any, dto: InviteStaffDto) {
     const emailNormalized = dto.email.toLowerCase().trim();
+    const inviteName = dto.fullName?.trim().replace(/\s+/g, ' ') || null;
 
     // 1. Fetch Inviter User context
     const inviterUser = await this.prisma.user.findUnique({
@@ -61,9 +63,23 @@ export class StaffInvitationService {
       if (targetUser.role === UserRole.OWNER || targetUser.role === UserRole.SUPER_ADMIN) {
         throw new ForbiddenException('Cannot invite or alter an Owner or Super Admin account.');
       }
+      if (targetUser.deletedAt) {
+        throw new ConflictException('This email belonged to a removed account. Use a different email.');
+      }
+
+      // Edge Case D: the email already works for another hotel. Moving it would silently take
+      // the person (and their sign-in) away from that hotel, so refuse instead.
+      if (targetUser.organizationId !== property.organizationId) {
+        const elsewhere = await this.prisma.staffMember.count({
+          where: { userId: targetUser.id, property: { organizationId: { not: property.organizationId } } },
+        });
+        if (elsewhere > 0) {
+          throw new ConflictException("This email is already on another hotel's team. Ask the person for a different email.");
+        }
+      }
     }
 
-    return await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       if (targetUser) {
         const existingStaff = await tx.staffMember.findUnique({
           where: { userId_propertyId: { userId: targetUser.id, propertyId: property.id } },
@@ -80,7 +96,7 @@ export class StaffInvitationService {
                 invitedAt: new Date(),
               },
               include: {
-                user: { select: { id: true, email: true, role: true } },
+                user: { select: { id: true, email: true, fullName: true, role: true } },
               },
             });
 
@@ -101,6 +117,7 @@ export class StaffInvitationService {
         await tx.user.update({
           where: { id: targetUser.id },
           data: {
+            ...(inviteName && !targetUser.fullName && { fullName: inviteName }),
             organizationId: property.organizationId,
             role: mappedUserRole,
             approvalStatus: ApprovalStatus.APPROVED,
@@ -118,7 +135,7 @@ export class StaffInvitationService {
             joinedAt: new Date(),
           },
           include: {
-            user: { select: { id: true, email: true, role: true } },
+            user: { select: { id: true, email: true, fullName: true, role: true } },
           },
         });
 
@@ -133,6 +150,7 @@ export class StaffInvitationService {
           data: {
             organizationId: property.organizationId,
             email: emailNormalized,
+            fullName: inviteName,
             passwordHash: dummyPasswordHash,
             role: mappedUserRole,
             approvalStatus: ApprovalStatus.APPROVED,
@@ -149,7 +167,7 @@ export class StaffInvitationService {
             status: StaffStatus.INVITED,
           },
           include: {
-            user: { select: { id: true, email: true, role: true } },
+            user: { select: { id: true, email: true, fullName: true, role: true } },
           },
         });
 
@@ -159,6 +177,9 @@ export class StaffInvitationService {
         };
       }
     });
+    // An existing account may have changed role or hotel: apply it on their next request.
+    forgetAuthUser(targetUser?.id);
+    return result;
   }
 
   /**
@@ -177,7 +198,7 @@ export class StaffInvitationService {
     const updated = await this.prisma.staffMember.update({
       where: { id: staffId },
       data: { invitedAt: new Date() },
-      include: { user: { select: { id: true, email: true, role: true } } },
+      include: { user: { select: { id: true, email: true, fullName: true, role: true } } },
     });
 
     return {

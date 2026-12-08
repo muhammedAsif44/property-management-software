@@ -43,4 +43,8 @@ export const authService = {
   // Change email (Requires password verification & tenant email uniqueness check)
   changeEmail: (data: { password: string; newEmail: string }) =>
     httpClient.patch<{ message: string; email: string }>('/auth/change-email', data),
+
+  // Display name (and phone). Staff invited by email only set their name here.
+  updateProfile: (data: { fullName: string; phone?: string }) =>
+    httpClient.patch<{ message: string; fullName: string; phone: string | null }>('/auth/profile', data),
 };

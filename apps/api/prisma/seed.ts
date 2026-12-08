@@ -406,8 +406,10 @@ async function main() {
 
   // 8. Clean up all old/stale bookings, invoices, payments, and guests for this property
   console.log('🧹 Cleaning old bookings, invoices, payments, and guests...');
-  await prisma.payment.deleteMany({
-    where: { booking: { propertyId: azuraProperty.id } },
+  // The payments table is append-only (prisma/sql/2026-12-features-8-18.sql); seeds opt in to deletes.
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET LOCAL app.allow_payment_delete = 'on'");
+    await tx.payment.deleteMany({ where: { booking: { propertyId: azuraProperty.id } } });
   });
   await prisma.invoice.deleteMany({
     where: { propertyId: azuraProperty.id },

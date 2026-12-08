@@ -7,7 +7,6 @@ import {
   BedDouble,
   ArrowDownLeft,
   ArrowUpRight,
-  Sparkles,
   Wrench,
   DollarSign,
 } from 'lucide-react';
@@ -116,7 +115,7 @@ export function CalendarKpiHeader({
             {t('kpiDirtyRooms')}
           </span>
           <div className="p-1 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform">
-            <Sparkles className="w-3.5 h-3.5" />
+            <TrendingUp className="w-3.5 h-3.5" />
           </div>
         </div>
         <div className="mt-2 flex items-baseline justify-between gap-1 min-w-0">

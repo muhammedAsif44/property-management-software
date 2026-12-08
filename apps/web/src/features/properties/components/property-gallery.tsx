@@ -15,7 +15,6 @@ import {
   Maximize2,
   X,
   Building2,
-  Sparkles,
   LayoutGrid,
   Film,
   Info,
@@ -23,6 +22,7 @@ import {
   Eye,
   Moon,
   Sun,
+  Camera,
 } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme/theme-context';
@@ -365,7 +365,7 @@ export function PropertyGallery() {
         <div className="bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200 dark:border-[#1d3329] p-4 shadow-2xs overflow-hidden">
           <div className="flex items-center justify-between px-2 pb-2 mb-2 border-b border-slate-100 dark:border-[#1d3329]">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              <Camera className="w-3.5 h-3.5 text-emerald-600" />
               Interactive Drift Wall Presentation ({driftTheme === 'dark' ? 'Dark Mode' : 'Light Mode'})
             </span>
             <span className="text-[10px] font-medium text-slate-400">

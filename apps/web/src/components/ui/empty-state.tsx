@@ -6,6 +6,7 @@ interface EmptyStateProps {
   title: string;
   description: string;
   className?: string;
+  action?: React.ReactNode;
 }
 
 /**
@@ -13,7 +14,7 @@ interface EmptyStateProps {
  * empty-state presentation across the dashboard and app.
  * Follows the established psychology-driven SaaS UI pattern.
  */
-export function EmptyState({ icon: Icon, title, description, className = '' }: EmptyStateProps) {
+export function EmptyState({ icon: Icon, title, description, className = '', action }: EmptyStateProps) {
   return (
     <div className={`p-8 text-center bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-divider border-dashed space-y-2 flex flex-col items-center justify-center ${className}`}>
       <Icon className="w-8 h-8 text-slate-400" />
@@ -21,6 +22,7 @@ export function EmptyState({ icon: Icon, title, description, className = '' }: E
         <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{title}</p>
         <p className="text-[11px] text-slate-500 font-medium">{description}</p>
       </div>
+      {action}
     </div>
   );
 }

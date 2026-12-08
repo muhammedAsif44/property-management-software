@@ -7,7 +7,9 @@ export class DashboardService {
    */
   async getDashboardAnalytics(propertyId?: string): Promise<DashboardAnalyticsResponse> {
     const query = propertyId ? `?propertyId=${encodeURIComponent(propertyId)}` : '';
-    return httpClient.get<DashboardAnalyticsResponse>(`/analytics/dashboard${query}`);
+    const raw = await httpClient.get<any>(`/analytics/dashboard${query}`);
+    // The API wraps the result in `data`.
+    return raw?.data ?? raw;
   }
 
   /**

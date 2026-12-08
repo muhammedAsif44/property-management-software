@@ -11,10 +11,11 @@ export const staffKeys = {
 /**
  * Query staff directory
  */
-export function useStaffDirectoryQuery(propertyId?: string) {
+export function useStaffDirectoryQuery(propertyId?: string, enabled = true) {
   return useQuery({
     queryKey: staffKeys.directory(propertyId),
     queryFn: () => staffService.getStaffDirectory(propertyId),
+    enabled,
     staleTime: 15000,
     retry: (failureCount, error: any) => {
       if (error?.status === 401 || error?.statusCode === 401) return false;

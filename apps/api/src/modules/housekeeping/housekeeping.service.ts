@@ -11,7 +11,7 @@ import { UpdateUnitStatusDto } from './dto/update-unit-status.dto';
 import { BatchGenerateUnitsDto } from './dto/batch-generate-units.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
-import { CleanlinessStatus, TaskStatus } from '@prisma/client';
+import { BookingStatus, CleanlinessStatus, TaskStatus } from '@prisma/client';
 
 @Injectable()
 export class HousekeepingService {
@@ -31,11 +31,17 @@ export class HousekeepingService {
       where: { propertyId: resolvedPropertyId },
     });
 
+    // One grouped count instead of one count query per room type (this ran on every page load).
+    const unitCounts = await this.prisma.roomUnit.groupBy({
+      by: ['roomTypeId'],
+      where: { propertyId: resolvedPropertyId },
+      _count: { _all: true },
+    });
+    const countByType = new Map(unitCounts.map((c) => [c.roomTypeId, c._count._all]));
+
     for (let rtIndex = 0; rtIndex < roomTypes.length; rtIndex++) {
       const rt = roomTypes[rtIndex];
-      const existingCount = await this.prisma.roomUnit.count({
-        where: { propertyId: resolvedPropertyId, roomTypeId: rt.id },
-      });
+      const existingCount = countByType.get(rt.id) ?? 0;
 
       const targetUnits = Math.max(1, rt.totalUnits);
       if (existingCount < targetUnits) {
@@ -88,7 +94,7 @@ export class HousekeepingService {
         },
         tasks: {
           where: { status: { in: [TaskStatus.PENDING, TaskStatus.IN_PROGRESS] } },
-          include: { assignedToUser: { select: { id: true, email: true, role: true } } },
+          include: { assignedToUser: { select: { id: true, email: true, fullName: true, role: true } } },
           orderBy: { createdAt: 'desc' },
           take: 1,
         },
@@ -96,12 +102,43 @@ export class HousekeepingService {
       orderBy: [{ floor: 'asc' }, { unitNumber: 'asc' }],
     });
 
-    // Summary counts
-    const counts = await this.prisma.roomUnit.groupBy({
-      by: ['cleanlinessStatus'],
-      where: { propertyId: resolvedPropertyId },
-      _count: { _all: true },
-    });
+    // Summary counts, plus the stays that touch today (the board shows today, not the latest booking).
+    const todayIst = new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}T00:00:00Z`);
+    const [counts, todayStays] = await Promise.all([
+      this.prisma.roomUnit.groupBy({
+        by: ['cleanlinessStatus'],
+        where: { propertyId: resolvedPropertyId },
+        _count: { _all: true },
+      }),
+      this.prisma.booking.findMany({
+        where: {
+          propertyId: resolvedPropertyId,
+          roomUnitId: { not: null },
+          deletedAt: null,
+          OR: [
+            // In house, including guests who stayed past their check-out date.
+            { status: BookingStatus.CHECKED_IN },
+            // Due in: arrival today or earlier, still not checked in, stay not over.
+            { status: BookingStatus.CONFIRMED, checkInDate: { lte: todayIst }, checkOutDate: { gt: todayIst } },
+          ],
+        },
+        select: {
+          id: true,
+          roomUnitId: true,
+          status: true,
+          checkInDate: true,
+          checkOutDate: true,
+          guest: { select: { fullName: true, phone: true } },
+        },
+        orderBy: { checkInDate: 'asc' },
+      }),
+    ]);
+    const staysByUnit = new Map<string, typeof todayStays>();
+    for (const s of todayStays) {
+      const list = staysByUnit.get(s.roomUnitId!) ?? [];
+      list.push(s);
+      staysByUnit.set(s.roomUnitId!, list);
+    }
 
     const summary = {
       total: units.length,
@@ -111,7 +148,36 @@ export class HousekeepingService {
       outOfOrder: counts.find((c) => c.cleanlinessStatus === CleanlinessStatus.OUT_OF_ORDER)?._count._all || 0,
     };
 
-    return { units, summary };
+    return {
+      units: units.map((u) => ({ ...u, todayBookings: staysByUnit.get(u.id) ?? [] })),
+      summary,
+    };
+  }
+
+  /** A task can only be assigned to the property's owner or one of its active staff. */
+  private async assertWorksAtProperty(assigneeId: string, propertyId: string) {
+    const ok = await this.prisma.user.findFirst({
+      where: {
+        id: assigneeId,
+        deletedAt: null,
+        isActive: true,
+        OR: [
+          { owner: { ownedProperties: { some: { id: propertyId } } } },
+          { staffMemberships: { some: { propertyId, status: 'ACTIVE' } } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!ok) throw new BadRequestException('That person does not work at this property.');
+  }
+
+  /** Name shown in the room history: staff name, owner name, or email. */
+  private async displayName(userId: string): Promise<string> {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, fullName: true, owner: { select: { fullName: true } } },
+    });
+    return u?.fullName || u?.owner?.fullName || u?.email || 'Staff';
   }
 
   /**
@@ -125,11 +191,25 @@ export class HousekeepingService {
 
     await this.helper.resolvePropertyId(userId, unit.propertyId);
 
+    // Record who cleaned the room and when, each time it becomes clean.
+    const becameClean =
+      dto.cleanlinessStatus === CleanlinessStatus.CLEAN && unit.cleanlinessStatus !== CleanlinessStatus.CLEAN;
+    const cleanedBy = becameClean ? await this.displayName(userId) : undefined;
+
+    // Cleaning done: close the room's open cleaning assignment (not reported maintenance issues).
+    if (becameClean) {
+      await this.prisma.housekeepingTask.updateMany({
+        where: { roomUnitId: unitId, reportedIssue: null, status: { in: [TaskStatus.PENDING, TaskStatus.IN_PROGRESS] } },
+        data: { status: TaskStatus.COMPLETED, completedAt: new Date() },
+      });
+    }
+
     return this.prisma.roomUnit.update({
       where: { id: unitId },
       data: {
         cleanlinessStatus: dto.cleanlinessStatus,
         ...(dto.notes !== undefined && { notes: dto.notes }),
+        ...(becameClean && { lastCleanedAt: new Date(), lastCleanedBy: cleanedBy }),
       },
       include: {
         roomType: { select: { id: true, name: true } },
@@ -288,7 +368,7 @@ export class HousekeepingService {
       },
       include: {
         roomUnit: { include: { roomType: { select: { name: true } } } },
-        assignedToUser: { select: { id: true, email: true, role: true } },
+        assignedToUser: { select: { id: true, email: true, fullName: true, role: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -302,6 +382,7 @@ export class HousekeepingService {
     if (!unit) throw new NotFoundException('Room unit not found');
 
     await this.helper.resolvePropertyId(userId, unit.propertyId);
+    if (dto.assignedToUserId) await this.assertWorksAtProperty(dto.assignedToUserId, unit.propertyId);
 
     return this.prisma.housekeepingTask.create({
       data: {
@@ -313,7 +394,7 @@ export class HousekeepingService {
       },
       include: {
         roomUnit: { include: { roomType: { select: { name: true } } } },
-        assignedToUser: { select: { id: true, email: true, role: true } },
+        assignedToUser: { select: { id: true, email: true, fullName: true, role: true } },
       },
     });
   }
@@ -329,8 +410,10 @@ export class HousekeepingService {
     if (!task) throw new NotFoundException('Housekeeping task not found');
 
     await this.helper.resolvePropertyId(userId, task.propertyId);
+    if (dto.assignedToUserId) await this.assertWorksAtProperty(dto.assignedToUserId, task.propertyId);
 
-    const isCompleting = dto.status === TaskStatus.COMPLETED;
+    const isCompleting = dto.status === TaskStatus.COMPLETED && task.status !== TaskStatus.COMPLETED;
+    const cleanedBy = isCompleting ? await this.displayName(userId) : undefined;
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.housekeepingTask.update({
@@ -343,7 +426,7 @@ export class HousekeepingService {
         },
         include: {
           roomUnit: { include: { roomType: { select: { name: true } } } },
-          assignedToUser: { select: { id: true, email: true } },
+          assignedToUser: { select: { id: true, email: true, fullName: true } },
         },
       });
 
@@ -351,7 +434,7 @@ export class HousekeepingService {
       if (isCompleting) {
         await tx.roomUnit.update({
           where: { id: task.roomUnitId },
-          data: { cleanlinessStatus: CleanlinessStatus.CLEAN },
+          data: { cleanlinessStatus: CleanlinessStatus.CLEAN, lastCleanedAt: new Date(), lastCleanedBy: cleanedBy },
         });
       }
 

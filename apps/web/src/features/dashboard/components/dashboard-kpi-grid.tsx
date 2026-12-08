@@ -4,13 +4,11 @@ import React from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SpotlightCard } from '@/components/ui/spotlight-card';
 import { AnimatedNumber } from '@/components/ui/animated-number';
-import { Sparkline } from '@/components/ui/sparkline';
 import { useTranslation } from '@/lib/i18n';
 import {
   DollarSign,
   Calendar,
   BedDouble,
-  TrendingUp,
   LogIn,
   LogOut,
   ShoppingBag,
@@ -21,18 +19,12 @@ interface DashboardKpiGridProps {
   metrics?: DashboardMetrics;
   currency?: string;
   loading?: boolean;
-  todayPaymentsCount?: number;
-  monthlyPaymentsCount?: number;
-  cancellationsCount?: number;
 }
 
 export function DashboardKpiGrid({
   metrics,
   currency = '₹',
   loading = false,
-  todayPaymentsCount = 12,
-  monthlyPaymentsCount = 268,
-  cancellationsCount = 0,
 }: DashboardKpiGridProps) {
   const { t } = useTranslation();
 
@@ -72,18 +64,8 @@ export function DashboardKpiGrid({
           <p className="text-2xl sm:text-[28px] font-black text-slate-900 dark:text-white tracking-tight leading-none">
             <AnimatedNumber value={todayRev} currency={currency} />
           </p>
-          <p className="text-[11px] font-medium text-slate-400 mt-1">
-            from {todayPaymentsCount} payments
-          </p>
         </div>
 
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>+12.5% vs yesterday</span>
-          </div>
-          <Sparkline changePercentage={12.5} width={50} height={16} />
-        </div>
       </SpotlightCard>
 
       {/* ─── 2. Monthly Revenue Spotlight Bento Card ─── */}
@@ -101,18 +83,8 @@ export function DashboardKpiGrid({
           <p className="text-2xl sm:text-[28px] font-black text-slate-900 dark:text-white tracking-tight leading-none">
             <AnimatedNumber value={monthlyRev} currency={currency} />
           </p>
-          <p className="text-[11px] font-medium text-slate-400 mt-1">
-            from {monthlyPaymentsCount} payments
-          </p>
         </div>
 
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>+18.6% vs last month</span>
-          </div>
-          <Sparkline changePercentage={18.6} width={50} height={16} />
-        </div>
       </SpotlightCard>
 
       {/* ─── 3. Today's Bookings Spotlight Bento Card ─── */}
@@ -143,7 +115,6 @@ export function DashboardKpiGrid({
         </div>
 
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-[11px] font-medium text-slate-400">
-          <span>{cancellationsCount} Cancellations today</span>
           <span className="font-bold text-blue-600 dark:text-blue-400">Active Arrivals</span>
         </div>
       </SpotlightCard>

@@ -14,6 +14,11 @@ import {
   useBatchGenerateUnitsMutation,
 } from '@/features/housekeeping/api/use-housekeeping';
 import { RoomUnit } from '@/features/housekeeping/services/housekeeping.service';
+import { RoomAssigneeSelect, AssigneeOption } from '@/features/housekeeping/components/room-assignee-select';
+import { LostFoundPanel, LogLostItemDialog } from '@/features/rooms/components/lost-found-panel';
+import { useStaffDirectoryQuery } from '@/features/staff/api/use-staff';
+import { formatDistanceToNow } from 'date-fns';
+import { PackageSearch as LostFoundIcon } from 'lucide-react';
 import { SpotlightCard } from '@/components/ui/spotlight-card';
 import {
   CheckCircle2,
@@ -25,11 +30,11 @@ import {
   X,
   List,
   LayoutGrid,
-  Sparkles,
   User,
   ShieldCheck,
   MoreHorizontal,
   Download,
+  SprayCan,
 } from 'lucide-react';
 
 /* ─── Modal Wrapper ─── */
@@ -42,12 +47,6 @@ function ModalOverlay({ isOpen, onClose, children }: { isOpen: boolean; onClose:
     </div>
   );
 }
-
-const HOUSEKEEPING_STAFF = [
-  { id: 'hk-1', name: 'Maria Santos' },
-  { id: 'hk-2', name: 'John Davis' },
-  { id: 'hk-3', name: 'Elena Rostov' },
-];
 
 export default function HousekeepingPage() {
   const { t } = useTranslation();
@@ -65,7 +64,8 @@ export default function HousekeepingPage() {
   const userRole = profileData?.user?.role || profileData?.data?.user?.role || 'OWNER';
   const isOwnerOrManager = ['OWNER', 'MANAGER', 'SUPER_ADMIN'].includes(userRole);
 
-  const [activeTab, setActiveTab] = useState<'board' | 'assignments'>('board');
+  const [activeTab, setActiveTab] = useState<'board' | 'lostfound'>('board');
+  const [logFor, setLogFor] = useState<RoomUnit | null>(null);
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedRoomType, setSelectedRoomType] = useState<string>('ALL');
@@ -75,13 +75,16 @@ export default function HousekeepingPage() {
   const [showIssueModal, setShowIssueModal] = useState<RoomUnit | null>(null);
   const [issueNotes, setIssueNotes] = useState('');
 
-  // Staff assignments state: { [unitId]: staffName }
-  const [assignments, setAssignments] = useState<Record<string, string>>({
-    '1': 'Maria Santos',
-    '2': 'Maria Santos',
-    '3': 'Elena Rostov',
-    '4': 'Elena Rostov',
-  });
+  // Real people to assign rooms to: active staff of this property (housekeeping first). Only
+  // owners and managers can read the staff list, so only they can assign.
+  const staffDirectory = useStaffDirectoryQuery(activeProperty?.id, isOwnerOrManager && !!activeProperty?.id);
+  const assigneeOptions: AssigneeOption[] = useMemo(() => {
+    const staff = ((staffDirectory.data as any)?.staff ?? []) as any[];
+    return staff
+      .filter((m) => m.status === 'ACTIVE' && m.user?.isActive !== false)
+      .sort((a, b) => Number(b.role === 'HOUSEKEEPING') - Number(a.role === 'HOUSEKEEPING'))
+      .map((m) => ({ userId: m.user.id, name: m.user.fullName || m.user.email }));
+  }, [staffDirectory.data]);
 
   // Batch generation form state
   const [genRoomTypeId, setGenRoomTypeId] = useState('');
@@ -231,31 +234,26 @@ export default function HousekeepingPage() {
     );
   };
 
-  const handleAssignStaff = (unitId: string, staffName: string) => {
-    setAssignments((prev) => ({ ...prev, [unitId]: staffName }));
-    toast.success(`Assigned to ${staffName || 'Unassigned'}`, 'Staff Assigned');
-  };
 
   return (
     <AppShell
-      sectionIcon={Sparkles}
+      sectionIcon={SprayCan}
       breadcrumb={{ parent: t('roomsAndOperations') || 'Rooms & Operations' }}
       sectionTitle={t('housekeeping') || 'Housekeeping & Operations'}
       sectionDescription="Daily room cleaning, staff assignments, and room readiness"
       sectionTabs={[
         {
           label: 'Cleaning List',
-          icon: Sparkles,
+          icon: SprayCan,
           count: summary.dirty,
           isActive: activeTab === 'board',
           onClick: () => setActiveTab('board'),
         },
         {
-          label: 'Staff Assignments',
-          icon: User,
-          count: units.length,
-          isActive: activeTab === 'assignments',
-          onClick: () => setActiveTab('assignments'),
+          label: 'Lost and found',
+          icon: LostFoundIcon,
+          isActive: activeTab === 'lostfound',
+          onClick: () => setActiveTab('lostfound'),
         },
       ]}
       sectionActions={
@@ -281,6 +279,10 @@ export default function HousekeepingPage() {
       layout="wide"
     >
       <div className="space-y-4 w-full">
+        {activeTab === 'lostfound' && <LostFoundPanel propertyId={activeProperty?.id} rooms={units} />}
+
+        {/* Cleaning list (hidden, not unmounted, while Lost and found is open so filters are kept). */}
+        <div className={activeTab === 'lostfound' ? 'hidden' : 'space-y-4'}>
         {/* ══════════════════════════════════════════════════════════════════
            1. SIMPLE 4-METRIC STRIP
            ══════════════════════════════════════════════════════════════════ */}
@@ -518,7 +520,12 @@ export default function HousekeepingPage() {
                               Room {u.unitNumber}
                             </span>
                             <span className="text-[10px] text-slate-400 font-medium truncate block">
-                              {u.roomType?.name || 'Standard'} • {u.floor || 'Ground'}
+                              {[u.roomType?.name || 'Room', u.floor && `Floor ${u.floor}`].filter(Boolean).join(', ')}
+                            </span>
+                            <span className="text-[10px] text-slate-500 truncate block">
+                              {u.lastCleanedAt
+                                ? `Cleaned ${formatDistanceToNow(new Date(u.lastCleanedAt), { addSuffix: true })}${u.lastCleanedBy ? ` by ${u.lastCleanedBy}` : ''}`
+                                : 'No cleaning recorded yet'}
                             </span>
                           </div>
                         </div>
@@ -575,18 +582,7 @@ export default function HousekeepingPage() {
 
                       {/* 5. Assigned To */}
                       <td className="py-3 px-3.5 align-middle">
-                        <select
-                          value={assignments[u.id] || ''}
-                          onChange={(e) => handleAssignStaff(u.id, e.target.value)}
-                          className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-600 cursor-pointer w-full max-w-[140px]"
-                        >
-                          <option value="">Unassigned</option>
-                          {HOUSEKEEPING_STAFF.map((staff) => (
-                            <option key={staff.id} value={staff.name}>
-                              {staff.name}
-                            </option>
-                          ))}
-                        </select>
+                        <RoomAssigneeSelect unit={u} options={assigneeOptions} canAssign={isOwnerOrManager} />
                       </td>
 
                       {/* 6. Simple, Clear Primary Action Button */}
@@ -611,6 +607,15 @@ export default function HousekeepingPage() {
                           )}
 
                           <button
+                            onClick={() => setLogFor(u)}
+                            className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-violet-50 hover:text-violet-700 text-slate-400 transition-colors cursor-pointer"
+                            title="Log an item found in this room"
+                            aria-label={`Log an item found in room ${u.unitNumber}`}
+                          >
+                            <LostFoundIcon className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
                             onClick={() => setShowIssueModal(u)}
                             className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 hover:text-rose-700 text-slate-400 transition-colors cursor-pointer"
                             title="Report Out of Order"
@@ -626,6 +631,10 @@ export default function HousekeepingPage() {
             </tbody>
           </table>
         </div>
+
+        </div>
+
+        <LogLostItemDialog open={!!logFor} onOpenChange={(o) => !o && setLogFor(null)} propertyId={activeProperty?.id} rooms={units} room={logFor} />
 
         {/* ══════════════════════════════════════════════════════════════════
            4. BULK HOUSEKEEPING ACTIONS

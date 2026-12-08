@@ -7,7 +7,11 @@ async function main() {
 
   // 1. Delete dependent relations first
   await prisma.bookingFacility.deleteMany({});
-  await prisma.payment.deleteMany({});
+  // The payments table is append-only (prisma/sql/2026-12-features-8-18.sql); seeds opt in to deletes.
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET LOCAL app.allow_payment_delete = 'on'");
+    await tx.payment.deleteMany({});
+  });
   await prisma.invoice.deleteMany({});
   await prisma.bookingDeletionRequest.deleteMany({});
   await prisma.housekeepingTask.deleteMany({});

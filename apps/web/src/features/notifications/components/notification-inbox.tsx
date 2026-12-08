@@ -1,7 +1,7 @@
 import React, { useEffect, useCallback, useRef } from 'react';
-import { useNotificationsQuery, useMarkNotificationRead, Notification, NOTIFICATIONS_QUERY_KEY } from '../api/use-notifications';
+import { useNotificationsQuery, useMarkNotificationRead, useMarkAllNotificationsRead, Notification } from '../api/use-notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, CheckCircle2, Info, AlertTriangle, AlertCircle, Megaphone, CheckCheck, Loader2, X } from 'lucide-react';
+import { Bell, CheckCircle2, Info, AlertTriangle, AlertCircle, Megaphone, CheckCheck, Loader2, X, UserCheck, UserX } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useTranslation } from '@/lib/i18n';
 import { useQueryClient } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ export function NotificationInbox() {
   const queryClient = useQueryClient();
   const { data, isLoading, refetch } = useNotificationsQuery();
   const { mutate: markRead } = useMarkNotificationRead();
+  const markAll = useMarkAllNotificationsRead();
 
   const [isOpen, setIsOpen] = React.useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -34,36 +35,25 @@ export function NotificationInbox() {
     };
   }, [isOpen]);
 
-  // Bulletproof multi-level unwrapping:
-  const rawList = Array.isArray(data)
-    ? data
-    : Array.isArray((data as any)?.data?.data)
-      ? (data as any).data.data
-      : Array.isArray((data as any)?.data)
-        ? (data as any).data
-        : Array.isArray((data as any)?.notifications)
-          ? (data as any).notifications
-          : Array.isArray((data as any)?.items)
-            ? (data as any).items
-            : [];
-
-  const notifications: Notification[] = Array.isArray(rawList) ? rawList : [];
-  const unreadCount = notifications.filter((n: Notification) => n && !n.isRead).length;
+  const notifications: Notification[] = data?.list ?? [];
+  const unreadCount = data?.unreadCount ?? 0;
 
   const getIcon = (type: string) => {
     switch (type) {
       case 'ALERT': return <AlertTriangle className="h-4 w-4 text-rose-500 shrink-0" />;
       case 'BOOKING': return <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />;
       case 'PAYMENT': return <AlertCircle className="h-4 w-4 text-blue-500 shrink-0" />;
-      case 'SYSTEM': return <Megaphone className="h-4 w-4 text-violet-500 shrink-0" />;
+      case 'SYSTEM':
+      case 'ANNOUNCEMENT': return <Megaphone className="h-4 w-4 text-violet-500 shrink-0" />;
+      case 'APPROVAL': return <UserCheck className="h-4 w-4 text-emerald-600 shrink-0" />;
+      case 'REJECTION': return <UserX className="h-4 w-4 text-rose-500 shrink-0" />;
       default: return <Info className="h-4 w-4 text-slate-500 shrink-0" />;
     }
   };
 
   const handleMarkAllRead = useCallback(() => {
-    const unreadNotifications = notifications.filter(n => !n.isRead);
-    unreadNotifications.forEach(n => markRead(n.id));
-  }, [notifications, markRead]);
+    markAll.mutate();
+  }, [markAll]);
 
   return (
     <div className="relative" ref={containerRef}>

@@ -28,45 +28,7 @@ export function RecentActivityCard({
   activities,
   loading = false,
 }: RecentActivityCardProps) {
-  const defaultActivities: RecentActivityItem[] = [
-    {
-      id: 'act-1',
-      type: 'BOOKING',
-      title: 'New reservation #BK-000128 for Deluxe Room',
-      subtitle: 'Liam Smith',
-      timeAgo: '10 min ago',
-    },
-    {
-      id: 'act-2',
-      type: 'CHECK_IN',
-      title: 'Check-in completed for Executive Suite',
-      subtitle: 'Sophia Martinez',
-      timeAgo: '25 min ago',
-    },
-    {
-      id: 'act-3',
-      type: 'PAYMENT',
-      title: 'Payment received $240 from Oliver Brown',
-      subtitle: 'Direct Card Settlement',
-      timeAgo: '1 hr ago',
-    },
-    {
-      id: 'act-4',
-      type: 'CHECK_OUT',
-      title: 'Check-out completed for Premium Sea View',
-      subtitle: 'Elena Rossi',
-      timeAgo: '2 hrs ago',
-    },
-    {
-      id: 'act-5',
-      type: 'INVOICE',
-      title: 'Invoice #INV-2026-089 issued to Alexander Clark',
-      subtitle: '3 Nights Stay Settlement',
-      timeAgo: '3 hrs ago',
-    },
-  ];
-
-  const items = activities && activities.length > 0 ? activities : defaultActivities;
+  const items = activities ?? [];
 
   const getActivityIcon = (type: RecentActivityItem['type']) => {
     switch (type) {
@@ -104,9 +66,9 @@ export function RecentActivityCard({
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden flex flex-col justify-between h-full">
+    <div className="bg-white dark:bg-[#111c17] rounded-xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs overflow-hidden flex flex-col justify-between h-full">
       {/* Header */}
-      <div className="p-4 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div className="p-4 pb-3 border-b border-slate-100 dark:border-[#1d3329] flex items-center justify-between">
         <div>
           <h3 className="font-bold text-sm text-slate-900 dark:text-white">
             Recent Activity
@@ -117,7 +79,7 @@ export function RecentActivityCard({
         </div>
         <Link
           href="/bookings"
-          className="text-xs font-bold text-slate-600 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 px-2.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-all flex items-center gap-1"
+          className="text-xs font-bold text-slate-600 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 px-2.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16241e] transition-all flex items-center gap-1"
         >
           <span>View All</span>
           <ArrowUpRight className="w-3 h-3" />

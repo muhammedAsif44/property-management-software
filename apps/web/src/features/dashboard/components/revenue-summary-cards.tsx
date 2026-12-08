@@ -52,12 +52,12 @@ export function RevenueSummaryCards({
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {/* Card 1: Today's Revenue */}
-      <div className="p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+      <div className="p-5 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {t('todayRevenue')}
           </span>
-          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center">
+          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-[#16241e] border border-slate-200/80 dark:border-[#1d3329] flex items-center justify-center">
             <DollarSign className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
         </div>
@@ -70,12 +70,12 @@ export function RevenueSummaryCards({
       </div>
 
       {/* Card 2: Monthly Revenue */}
-      <div className="p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+      <div className="p-5 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {t('monthlyRevenue')}
           </span>
-          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center">
+          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-[#16241e] border border-slate-200/80 dark:border-[#1d3329] flex items-center justify-center">
             <Calendar className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
         </div>
@@ -88,12 +88,12 @@ export function RevenueSummaryCards({
       </div>
 
       {/* Card 3: Check-ins & Check-outs */}
-      <div className="p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+      <div className="p-5 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             Today's Movement
           </span>
-          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center">
+          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-[#16241e] border border-slate-200/80 dark:border-[#1d3329] flex items-center justify-center">
             <UserCheck className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
         </div>
@@ -110,12 +110,12 @@ export function RevenueSummaryCards({
       </div>
 
       {/* Card 4: Occupancy & Room Status */}
-      <div className="p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+      <div className="p-5 bg-white dark:bg-[#111c17] rounded-2xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             Booked Rate
           </span>
-          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center">
+          <div className="w-8.5 h-8.5 rounded-xl bg-slate-50 dark:bg-[#16241e] border border-slate-200/80 dark:border-[#1d3329] flex items-center justify-center">
             <BedDouble className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           </div>
         </div>
@@ -125,7 +125,7 @@ export function RevenueSummaryCards({
             ({metrics?.occupiedRooms || 0}/{metrics?.totalRooms || 0})
           </span>
         </div>
-        <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden mt-2">
+        <div className="w-full bg-slate-100 dark:bg-[#16241e] h-2 rounded-full overflow-hidden mt-2">
           <div
             className="bg-[#0B6E4F] h-full rounded-full transition-all duration-500"
             style={{ width: `${metrics?.occupancyRate || 0}%` }}

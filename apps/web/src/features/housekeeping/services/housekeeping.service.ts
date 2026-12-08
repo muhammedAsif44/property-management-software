@@ -8,8 +8,13 @@ export interface RoomUnit {
   floor?: string;
   cleanlinessStatus: 'CLEAN' | 'DIRTY' | 'INSPECTED' | 'OUT_OF_ORDER';
   notes?: string;
+  /** When the room was last marked clean, and the name of who did it. */
+  lastCleanedAt?: string | null;
+  lastCleanedBy?: string | null;
   roomType?: { id: string; name: string; basePrice?: number | string };
   bookings?: { id: string; status: string; checkInDate: string; checkOutDate: string; guest?: { fullName: string; phone?: string } }[];
+  /** Stays touching today: guests in house and arrivals due. */
+  todayBookings?: { id: string; status: string; checkInDate: string; checkOutDate: string; guest?: { fullName: string; phone?: string } }[];
   tasks?: HousekeepingTask[];
 }
 
@@ -31,7 +36,7 @@ export interface HousekeepingTask {
   createdAt: string;
   completedAt?: string;
   roomUnit?: RoomUnit;
-  assignedToUser?: { id: string; email: string; role: string };
+  assignedToUser?: { id: string; email: string; fullName?: string | null; role: string };
 }
 
 export const housekeepingService = {

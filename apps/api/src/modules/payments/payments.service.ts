@@ -3,14 +3,41 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
-import { Prisma, PaymentMode } from '@prisma/client';
+import { Prisma, PaymentMode, PaymentTransactionStatus } from '@prisma/client';
+import { computeBalanceDue, totalPaid as sumPaid } from './balance.util';
+import { assertDayOpen, todayIst } from '../finance/day-lock';
 
 @Injectable()
 export class PaymentsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Tenant isolation: the booking's property must belong to the caller's organization
+   * (Super Admin excepted). Same rule as InvoicesService.generatePreview.
+   */
+  private async assertBookingInCallerOrg(userId: string, bookingId: string) {
+    const [user, booking] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { organizationId: true, role: true },
+      }),
+      this.prisma.booking.findFirst({
+        where: { id: bookingId, deletedAt: null },
+        select: { property: { select: { organizationId: true } } },
+      }),
+    ]);
+
+    if (!booking) {
+      throw new NotFoundException('Booking not found');
+    }
+    if (!user || (user.role !== 'SUPER_ADMIN' && booking.property.organizationId !== user.organizationId)) {
+      throw new ForbiddenException('Access denied: Booking belongs to another organization');
+    }
+  }
 
   /**
    * 1. Append-Only Payment / Refund Logger
@@ -22,6 +49,8 @@ export class PaymentsService {
     dto: CreatePaymentDto,
     idempotencyKey?: string,
   ) {
+    await this.assertBookingInCallerOrg(userId, bookingId);
+
     const booking = await this.prisma.booking.findFirst({
       where: { id: bookingId, deletedAt: null },
       include: { property: true },
@@ -35,6 +64,8 @@ export class PaymentsService {
     if (paymentAmount.isZero()) {
       throw new BadRequestException('Payment amount cannot be zero');
     }
+    // A payment is dated now: refuse it once today's cash has been counted and closed.
+    await assertDayOpen(this.prisma, booking.propertyId, todayIst());
 
     return this.prisma.$transaction(async (tx) => {
       // Aggregate existing payments to check for over-refunding
@@ -63,14 +94,29 @@ export class PaymentsService {
         },
       });
 
+      // 1b. Online gateway: keep the gateway's own record apart from the internal ledger, linked by IDs.
+      if (dto.gateway && dto.gatewayTransactionId) {
+        await tx.paymentTransaction.create({
+          data: {
+            gateway: dto.gateway,
+            gatewayTransactionId: dto.gatewayTransactionId,
+            amount: paymentAmount,
+            status: paymentAmount.isNegative() ? PaymentTransactionStatus.REFUNDED : PaymentTransactionStatus.SUCCESS,
+            rawPayload: (dto.gatewayPayload ?? undefined) as Prisma.InputJsonValue | undefined,
+            bookingId,
+            paymentId: payment.id,
+          },
+        });
+      }
+
       // 2. Aggregate all payments to compute total paid & exact balance due
       const aggregate = await tx.payment.aggregate({
         where: { bookingId },
         _sum: { amount: true },
       });
 
-      const totalPaid = (aggregate._sum.amount || new Prisma.Decimal(0)).plus(booking.advancePaid || 0);
-      const newBalanceDue = Prisma.Decimal.max(new Prisma.Decimal(0), booking.totalAmount.minus(totalPaid));
+      const totalPaid = sumPaid(booking.advancePaid, aggregate._sum.amount);
+      const newBalanceDue = computeBalanceDue(booking.totalAmount, booking.advancePaid, aggregate._sum.amount);
 
       // 3. Update booking balanceDue and increment version (Optimistic Concurrency)
       const updatedBooking = await tx.booking.update({
@@ -107,6 +153,8 @@ export class PaymentsService {
    * 2. Retrieve Complete Append-Only Payment Ledger for a Booking
    */
   async getBookingPayments(userId: string, bookingId: string) {
+    await this.assertBookingInCallerOrg(userId, bookingId);
+
     const booking = await this.prisma.booking.findFirst({
       where: { id: bookingId, deletedAt: null },
       select: {
@@ -129,6 +177,7 @@ export class PaymentsService {
           select: {
             id: true,
             email: true,
+            owner: { select: { fullName: true } },
           },
         },
       },

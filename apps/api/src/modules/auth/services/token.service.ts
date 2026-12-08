@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { UserRole } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { Response } from 'express';
 import { PrismaService } from '../../../database/prisma.service';
 
@@ -13,6 +13,10 @@ export class TokenService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
   ) {}
+
+  private hashRefreshToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
 
   // 1. Generate 7d Access Token & 30d Refresh Token + Set Cookies
   async generateTokensAndSetCookies(user: any, res: Response) {
@@ -33,8 +37,8 @@ export class TokenService {
       expiresIn: '365d',
     });
 
-    // Hash refresh token & persist in database
-    const tokenHash = await bcrypt.hash(refreshToken, 10);
+    // Instant SHA-256 Hash refresh token & persist in database
+    const tokenHash = this.hashRefreshToken(refreshToken);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 365);
 
@@ -75,7 +79,7 @@ export class TokenService {
       user: {
         id: user.id,
         email: user.email,
-        fullName: user.owner?.fullName || user.email,
+        fullName: user.owner?.fullName || user.fullName || user.email,
         organizationName: user.organization?.name || '',
         role: user.role,
         approvalStatus: user.approvalStatus,
@@ -99,22 +103,16 @@ export class TokenService {
         secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
       });
 
-      const userRefreshTokens = await this.prisma.refreshToken.findMany({
+      const tokenHash = this.hashRefreshToken(refreshTokenString);
+
+      const matchingTokenRecord = await this.prisma.refreshToken.findFirst({
         where: {
           userId: payload.sub,
+          tokenHash,
           revokedAt: null,
           expiresAt: { gt: new Date() },
         },
       });
-
-      let matchingTokenRecord = null;
-      for (const tokenRecord of userRefreshTokens) {
-        const isMatch = await bcrypt.compare(refreshTokenString, tokenRecord.tokenHash);
-        if (isMatch) {
-          matchingTokenRecord = tokenRecord;
-          break;
-        }
-      }
 
       if (!matchingTokenRecord) {
         throw new UnauthorizedException('Invalid or revoked refresh token');
@@ -149,20 +147,11 @@ export class TokenService {
   async revokeUserTokens(userId: string, refreshTokenString?: string, res?: Response) {
     if (userId) {
       if (refreshTokenString) {
-        const activeTokens = await this.prisma.refreshToken.findMany({
-          where: { userId, revokedAt: null },
+        const tokenHash = this.hashRefreshToken(refreshTokenString);
+        await this.prisma.refreshToken.updateMany({
+          where: { userId, tokenHash, revokedAt: null },
+          data: { revokedAt: new Date() },
         });
-
-        for (const tokenRecord of activeTokens) {
-          const isMatch = await bcrypt.compare(refreshTokenString, tokenRecord.tokenHash);
-          if (isMatch) {
-            await this.prisma.refreshToken.update({
-              where: { id: tokenRecord.id },
-              data: { revokedAt: new Date() },
-            });
-            break;
-          }
-        }
       } else {
         await this.prisma.refreshToken.updateMany({
           where: { userId, revokedAt: null },

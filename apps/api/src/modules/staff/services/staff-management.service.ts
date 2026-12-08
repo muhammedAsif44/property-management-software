@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../../../database/prisma.service';
 import { UpdateStaffRoleDto } from '../dto/update-staff-role.dto';
 import { UserRole, StaffRole, StaffStatus } from '@prisma/client';
+import { forgetAuthUser } from '../../auth/strategies/auth-user-cache';
 
 @Injectable()
 export class StaffManagementService {
@@ -14,7 +15,8 @@ export class StaffManagementService {
   /**
    * Update staff member role
    */
-  async updateStaffRole(propertyId: string, staffId: string, dto: UpdateStaffRoleDto) {
+  async updateStaffRole(propertyId: string, staffId: string, dto: UpdateStaffRoleDto, rolesOrgId: string) {
+    forgetAuthUser();
     const staff = await this.prisma.staffMember.findFirst({
       where: { id: staffId, propertyId },
     });
@@ -23,28 +25,30 @@ export class StaffManagementService {
       throw new NotFoundException('Staff member not found');
     }
 
-    const mappedUserRole =
-      dto.role === StaffRole.MANAGER
-        ? UserRole.MANAGER
-        : dto.role === StaffRole.RECEPTION_STAFF
-        ? UserRole.RECEPTION_STAFF
-        : dto.role === StaffRole.HOUSEKEEPING
-        ? UserRole.HOUSEKEEPING
-        : UserRole.VIEWER;
+    let role: StaffRole = dto.role;
+    if (dto.customRoleId) {
+      const custom = await this.prisma.customRole.findFirst({
+        where: { id: dto.customRoleId, organizationId: rolesOrgId },
+      });
+      if (!custom) throw new NotFoundException('Role not found');
+      role = custom.baseRole as StaffRole;
+    }
+    // Staff role names are the same as the matching user role names.
+    const mappedUserRole = UserRole[role];
 
     await this.prisma.$transaction([
       this.prisma.staffMember.update({
         where: { id: staff.id },
-        data: { role: dto.role },
+        data: { role },
       }),
       this.prisma.user.update({
         where: { id: staff.userId },
-        data: { role: mappedUserRole },
+        data: { role: mappedUserRole, customRoleId: dto.customRoleId ?? null },
       }),
     ]);
 
     return {
-      message: `Staff role updated to ${dto.role}`,
+      message: 'Role updated',
     };
   }
 
@@ -52,6 +56,7 @@ export class StaffManagementService {
    * Suspend staff member access (Owner & Manager)
    */
   async suspendStaff(propertyId: string, staffId: string) {
+    forgetAuthUser();
     const staff = await this.prisma.staffMember.findFirst({
       where: { id: staffId, propertyId },
     });
@@ -82,6 +87,7 @@ export class StaffManagementService {
    * Reactivate staff member access (Owner & Manager)
    */
   async reactivateStaff(propertyId: string, staffId: string) {
+    forgetAuthUser();
     const staff = await this.prisma.staffMember.findFirst({
       where: { id: staffId, propertyId },
     });
@@ -112,6 +118,7 @@ export class StaffManagementService {
    * Permanently delete staff member (Owner ONLY)
    */
   async deleteStaffPermanently(isOwner: boolean, propertyId: string, staffId: string) {
+    forgetAuthUser();
     if (!isOwner) {
       throw new ForbiddenException(
         'Action Forbidden: Only the property Owner can permanently delete a staff member. Managers can only suspend or reactivate staff.',

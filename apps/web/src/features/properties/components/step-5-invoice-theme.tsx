@@ -61,22 +61,24 @@ export const Step5InvoiceTheme: React.FC<Props> = memo(({
   }, [safeTemplates, identityData, bankData, roomTypes]);
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm space-y-6">
-      <div className="border-b border-slate-100 pb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-[#0B6E4F] flex items-center justify-center font-bold">
-            <FileText className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-xl font-extrabold text-slate-900 truncate">
-              {isSettingsView ? 'Invoice Theme Settings' : 'Step 5: Invoice Theme Selection'}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Pick a starting invoice template with real-time live preview.
-            </p>
+    <div className={isSettingsView ? 'space-y-6' : 'bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-sm space-y-6'}>
+      {!isSettingsView && (
+        <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-900/60 text-[#0B6E4F] flex items-center justify-center font-bold">
+              <FileText className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                {isSettingsView ? 'Invoice Theme Settings' : 'Step 5: Invoice Theme Selection'}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Pick a starting invoice template with real-time live preview.
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Empty state when no templates are available */}
       {renderedTemplates.length === 0 ? (
@@ -84,7 +86,7 @@ export const Step5InvoiceTheme: React.FC<Props> = memo(({
           <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center">
             <AlertTriangle className="w-6 h-6 text-amber-600" />
           </div>
-          <h3 className="text-sm font-bold text-slate-800">No Invoice Templates Available</h3>
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">No Invoice Templates Available</h3>
           <p className="text-xs text-slate-500 max-w-sm">
             Invoice templates haven't been configured yet. You can skip this step and configure them later from Property Settings.
           </p>
@@ -105,7 +107,7 @@ export const Step5InvoiceTheme: React.FC<Props> = memo(({
                 }`}
               >
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-base font-extrabold text-slate-900">{tpl.name}</h3>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100">{tpl.name}</h3>
                   {isSelected && (
                     <div className="w-6 h-6 rounded-full bg-[#0B6E4F] text-white flex items-center justify-center">
                       <Check className="w-4 h-4" />
@@ -113,7 +115,7 @@ export const Step5InvoiceTheme: React.FC<Props> = memo(({
                   )}
                 </div>
 
-                <div className="p-4 bg-white rounded-2xl border border-slate-200 text-[10px] text-slate-600 font-mono max-h-48 overflow-y-auto">
+                <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 text-[10px] text-slate-600 dark:text-slate-400 font-mono max-h-48 overflow-y-auto">
                   <div dangerouslySetInnerHTML={{ __html: tpl.renderedHtml }} />
                 </div>
               </div>
@@ -122,26 +124,28 @@ export const Step5InvoiceTheme: React.FC<Props> = memo(({
         </div>
       )}
 
-      <div className="pt-4 flex justify-between">
-        {onBack ? (
+      {!isSettingsView && (
+        <div className="pt-4 flex justify-between">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 transition-colors cursor-pointer"
+            >
+              Back
+            </button>
+          ) : <div />}
+  
           <button
-            type="button"
-            onClick={onBack}
-            className="px-5 py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors cursor-pointer"
+            onClick={onSave}
+            disabled={saving}
+            className="px-6 py-3 rounded-2xl bg-[#0B6E4F] hover:bg-[#08543c] text-white text-xs font-bold shadow-xl shadow-[#0B6E4F]/25 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Back
+            {saving ? 'Saving...' : isSettingsView ? 'Save Active Theme' : 'Save & Continue to Step 6'}
+            {!isSettingsView && <ArrowRight className="w-4 h-4" />}
           </button>
-        ) : <div />}
-
-        <button
-          onClick={onSave}
-          disabled={saving}
-          className="px-6 py-3 rounded-2xl bg-[#0B6E4F] hover:bg-[#08543c] text-white text-xs font-bold shadow-xl shadow-[#0B6E4F]/25 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-        >
-          {saving ? 'Saving...' : isSettingsView ? 'Save Active Theme' : 'Save & Continue to Step 6'}
-          {!isSettingsView && <ArrowRight className="w-4 h-4" />}
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 });

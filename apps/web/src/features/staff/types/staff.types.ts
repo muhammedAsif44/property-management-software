@@ -4,6 +4,8 @@ export type StaffStatus = 'INVITED' | 'ACTIVE' | 'REMOVED';
 export interface StaffUser {
   id: string;
   email: string;
+  /** Set by the person at sign-up or first sign-in; null until then. */
+  fullName?: string | null;
   phone: string | null;
   role: string;
   isActive: boolean;
@@ -41,4 +43,6 @@ export interface InviteStaffPayload {
   email: string;
   role: StaffRole;
   propertyId?: string;
+  /** Optional. Without it, the person is asked for their name at first sign-in. */
+  fullName?: string;
 }

@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { invoiceService, CreateTemplatePayload } from '../services/invoice.service';
+import { invoiceService, CreateTemplatePayload, InvoiceMode } from '../services/invoice.service';
 import { useToast } from '@/components/ui/toast';
 
 export function useTemplatesQuery() {
@@ -14,7 +14,7 @@ export function useIssueInvoiceMutation(bookingId: string) {
   const toast = useToast();
 
   return useMutation({
-    mutationFn: () => invoiceService.issueInvoice(bookingId),
+    mutationFn: (mode: InvoiceMode = 'GUEST') => invoiceService.issueInvoice(bookingId, mode),
     onSuccess: (data) => {
       toast.success(data?.message || 'Invoice issued', 'Success');
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
@@ -22,6 +22,14 @@ export function useIssueInvoiceMutation(bookingId: string) {
     onError: (err: any) => {
       toast.error(err?.message || 'Failed to issue invoice', 'Error');
     },
+  });
+}
+
+export function useTemplatePlaceholdersQuery() {
+  return useQuery({
+    queryKey: ['invoice-templates', 'placeholders'],
+    queryFn: () => invoiceService.getTemplatePlaceholders(),
+    staleTime: Infinity,
   });
 }
 

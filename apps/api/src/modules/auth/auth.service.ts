@@ -16,7 +16,9 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ChangeEmailDto } from './dto/change-email.dto';
 import { StaffSignupDto } from './dto/staff-signup.dto';
-import { UserRole, ApprovalStatus, StaffStatus } from '@prisma/client';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { forgetAuthUser } from './strategies/auth-user-cache';
+import { UserRole, ApprovalStatus, StaffStatus, NotificationType } from '@prisma/client';
 
 @Injectable()
 export class AuthService {
@@ -86,6 +88,28 @@ export class AuthService {
       return { user, organization, owner };
     });
 
+    // Tell every Super Admin there is a sign-up waiting. Best effort: never block registration on it.
+    try {
+      const admins = await this.prisma.user.findMany({
+        where: { role: UserRole.SUPER_ADMIN, deletedAt: null, isActive: true },
+        select: { organizationId: true },
+      });
+      const orgIds = [...new Set(admins.map((a) => a.organizationId))];
+      if (orgIds.length > 0) {
+        await this.prisma.notification.createMany({
+          data: orgIds.map((organizationId) => ({
+            organizationId,
+            title: 'New owner waiting for approval',
+            message: `${dto.name} (${emailNormalized}) registered ${dto.organizationName}.`,
+            type: NotificationType.APPROVAL,
+            targetRole: UserRole.SUPER_ADMIN,
+          })),
+        });
+      }
+    } catch {
+      // Notification failure must not undo a successful sign-up.
+    }
+
     return {
       message: 'Company & Owner registration submitted successfully. Your account is pending Super Admin approval.',
       approvalStatus: ApprovalStatus.PENDING,
@@ -113,10 +137,30 @@ export class AuthService {
       },
     });
 
-    if (!user || user.staffMemberships.length === 0) {
+    if (!user || user.deletedAt !== null || user.staffMemberships.length === 0) {
       throw new BadRequestException(
         'No staff invitation found for this email address. Please ask your property owner to invite you first.',
       );
+    }
+
+    // Sign-up only completes an open invitation. Once the person has joined, this form must not
+    // be able to reset their password (that is what Forgot password is for).
+    const openInvites = user.staffMemberships.filter((m) => m.status === StaffStatus.INVITED);
+    if (openInvites.length === 0) {
+      throw new ConflictException('This email already has an account. Sign in, or use Forgot password.');
+    }
+
+    // A Super Admin or owner may have blocked this person; signing up must not unblock them.
+    if (!user.isActive) {
+      throw new UnauthorizedException('This account has been blocked. Ask your property owner.');
+    }
+    if (user.organization?.subscriptionStatus === 'CANCELLED') {
+      throw new UnauthorizedException('Your organization has been suspended. Contact support to restore access.');
+    }
+
+    const fullName = dto.name?.trim().replace(/\s+/g, ' ');
+    if (!fullName || fullName.length < 2 || fullName.length > 80) {
+      throw new BadRequestException('Enter your full name (2 to 80 characters).');
     }
 
     const passwordHash = await this.passwordService.hashPassword(dto.password);
@@ -126,13 +170,15 @@ export class AuthService {
         where: { id: user.id },
         data: {
           passwordHash,
-          phone: dto.phone || user.phone,
+          fullName,
+          phone: dto.phone?.trim() || user.phone,
           approvalStatus: ApprovalStatus.APPROVED,
-          isActive: true,
+          lastLoginAt: new Date(),
         },
       }),
+      // Only open invitations join; a membership the owner suspended stays suspended.
       this.prisma.staffMember.updateMany({
-        where: { userId: user.id },
+        where: { userId: user.id, status: StaffStatus.INVITED },
         data: {
           status: StaffStatus.ACTIVE,
           joinedAt: new Date(),
@@ -141,7 +187,7 @@ export class AuthService {
     ]);
 
     user.approvalStatus = ApprovalStatus.APPROVED;
-    user.isActive = true;
+    user.fullName = fullName;
 
     return this.tokenService.generateTokensAndSetCookies(user, res);
   }
@@ -171,6 +217,11 @@ export class AuthService {
 
     if (!user.isActive) {
       throw new UnauthorizedException('Your account has been deactivated or suspended');
+    }
+
+    // A Super Admin suspends a tenant by setting its subscription to CANCELLED.
+    if (user.role !== UserRole.SUPER_ADMIN && user.organization?.subscriptionStatus === 'CANCELLED') {
+      throw new UnauthorizedException('Your organization has been suspended. Contact support to restore access.');
     }
 
     if (user.approvalStatus === ApprovalStatus.PENDING) {
@@ -305,6 +356,36 @@ export class AuthService {
     return { message: 'Password changed successfully' };
   }
 
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { owner: { select: { id: true } } },
+    });
+    if (!user || user.deletedAt !== null) {
+      throw new NotFoundException('User not found');
+    }
+
+    const fullName = dto.fullName.trim().replace(/\s+/g, ' ');
+    if (fullName.length < 2) {
+      throw new BadRequestException('Name must be 2 to 80 characters');
+    }
+    const phone = dto.phone === undefined ? undefined : dto.phone.trim() || null;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { fullName, ...(phone !== undefined && { phone }) },
+      });
+      // Owners show the name from their owner profile; keep both in step.
+      if (user.owner) {
+        await tx.owner.update({ where: { id: user.owner.id }, data: { fullName } });
+      }
+    });
+
+    forgetAuthUser(userId);
+    return { message: 'Profile saved', fullName, phone: phone ?? user.phone };
+  }
+
   async changeEmail(userId: string, dto: ChangeEmailDto) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -334,6 +415,7 @@ export class AuthService {
       data: { email: newEmailNormalized },
     });
 
+    forgetAuthUser(userId);
     return { message: 'Email address updated successfully', email: newEmailNormalized };
   }
 }

@@ -27,11 +27,22 @@ export function middleware(request: NextRequest) {
     if (userRole === 'HOUSEKEEPING' && request.nextUrl.pathname.startsWith('/dashboard')) {
       return NextResponse.redirect(new URL('/housekeeping', request.url));
     }
+
+    // The Super Admin panel is platform-level: tenants (including owners) go back to their dashboard.
+    // The API enforces the same rule with RolesGuard; this only avoids rendering a panel that would 403.
+    if (request.nextUrl.pathname.startsWith('/super-admin') && userRole !== 'SUPER_ADMIN') {
+      return NextResponse.redirect(new URL('/dashboard', request.url));
+    }
+
+    // Cash book (money in and out) is for owners and managers; the API enforces the same.
+    if (request.nextUrl.pathname.startsWith('/finance') && !['OWNER', 'MANAGER', 'SUPER_ADMIN'].includes(userRole)) {
+      return NextResponse.redirect(new URL('/dashboard', request.url));
+    }
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*'],
+  matcher: ['/dashboard/:path*', '/super-admin/:path*', '/finance/:path*'],
 };

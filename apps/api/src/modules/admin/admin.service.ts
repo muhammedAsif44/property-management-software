@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { RejectOwnerDto } from './dto/reject-owner.dto';
-import { ApprovalStatus, UserRole, SyncType, BackupStatus } from '@prisma/client';
+import { ApprovalStatus, UserRole, SyncType, BackupStatus, NotificationType } from '@prisma/client';
+import { forgetAuthUser } from '../auth/strategies/auth-user-cache';
 
 @Injectable()
 export class AdminService {
@@ -16,6 +17,9 @@ export class AdminService {
       totalRevenueResult,
       pendingApplications,
       totalUsersCount,
+      approvedApplications,
+      rejectedApplications,
+      activeProperties,
     ] = await Promise.all([
       // Count organization customer tenants
       this.prisma.organization.count(),
@@ -43,6 +47,9 @@ export class AdminService {
           deletedAt: null,
         },
       }),
+      this.prisma.user.count({ where: { role: UserRole.OWNER, approvalStatus: ApprovalStatus.APPROVED, deletedAt: null } }),
+      this.prisma.user.count({ where: { role: UserRole.OWNER, approvalStatus: ApprovalStatus.REJECTED, deletedAt: null } }),
+      this.prisma.property.count({ where: { deletedAt: null, status: 'ACTIVE' } }),
     ]);
 
     const recentTenants = await this.prisma.organization.findMany({
@@ -70,14 +77,27 @@ export class AdminService {
       totalBookings,
       totalRevenue: Number(totalRevenueResult._sum.totalAmount || 0),
       pendingApplications,
+      approvedApplications,
+      rejectedApplications,
+      activeProperties,
       totalCustomerUsers: totalUsersCount,
       recentTenants,
     };
   }
 
   // 2. Tenant Directory List
-  async getAllTenants() {
+  async getAllTenants(search?: string) {
+    const q = search?.trim();
     const tenants = await this.prisma.organization.findMany({
+      where: q
+        ? {
+            OR: [
+              { name: { contains: q, mode: 'insensitive' } },
+              { slug: { contains: q, mode: 'insensitive' } },
+              { users: { some: { email: { contains: q, mode: 'insensitive' } } } },
+            ],
+          }
+        : undefined,
       include: {
         _count: {
           select: {
@@ -140,7 +160,7 @@ export class AdminService {
     const propertyIds = tenant.properties.map((p) => p.id);
 
     // Aggregate Bookings, Agencies, and Backup History across tenant properties
-    const [recentBookings, agencies, backupLogs] = await Promise.all([
+    const [recentBookings, agencies, backupLogs, totalBookings] = await Promise.all([
       this.prisma.booking.findMany({
         where: { propertyId: { in: propertyIds }, deletedAt: null },
         take: 20,
@@ -160,6 +180,7 @@ export class AdminService {
         orderBy: { createdAt: 'desc' },
         include: { property: { select: { name: true } } },
       }),
+      this.prisma.booking.count({ where: { propertyId: { in: propertyIds }, deletedAt: null } }),
     ]);
 
     return {
@@ -167,7 +188,7 @@ export class AdminService {
       metrics: {
         totalProperties: tenant.properties.length,
         totalUsers: tenant.users.length,
-        totalBookings: recentBookings.length,
+        totalBookings,
         totalAgencies: agencies.length,
       },
       recentBookings,
@@ -177,9 +198,14 @@ export class AdminService {
   }
 
   // 4. Backup Operation Logs Table API
-  async getBackupLogs() {
+  async getBackupLogs(filters: { status?: string; organizationId?: string } = {}) {
+    const status = filters.status && ['IN_PROGRESS', 'SUCCESS', 'FAILED'].includes(filters.status) ? (filters.status as BackupStatus) : undefined;
     const logs = await this.prisma.backupLog.findMany({
-      take: 50,
+      where: {
+        ...(status ? { status } : {}),
+        ...(filters.organizationId ? { property: { organizationId: filters.organizationId } } : {}),
+      },
+      take: 200,
       orderBy: { createdAt: 'desc' },
       include: {
         property: {
@@ -196,6 +222,96 @@ export class AdminService {
       count: logs.length,
       logs,
     };
+  }
+
+  /**
+   * Record-count snapshot for every active property (one backup_logs row each).
+   * Lets the Super Admin see, per tenant, how many records exist and whether the check succeeded.
+   */
+  async runBackupSnapshot(syncType: SyncType = SyncType.MANUAL) {
+    const properties = await this.prisma.property.findMany({
+      where: { deletedAt: null },
+      select: { id: true },
+    });
+
+    let succeeded = 0;
+    let failed = 0;
+    for (const property of properties) {
+      try {
+        const where = { propertyId: property.id };
+        const [bookings, guests, units, invoices, agencies, payments] = await Promise.all([
+          this.prisma.booking.count({ where: { ...where, deletedAt: null } }),
+          this.prisma.guest.count({ where }),
+          this.prisma.roomUnit.count({ where }),
+          this.prisma.invoice.count({ where }),
+          this.prisma.agency.count({ where }),
+          this.prisma.payment.count({ where: { booking: { propertyId: property.id } } }),
+        ]);
+        await this.recordBackupLog({
+          propertyId: property.id,
+          syncType,
+          status: BackupStatus.SUCCESS,
+          recordCounts: { bookings, guests, units, invoices, agencies, payments },
+        });
+        succeeded++;
+      } catch (err: any) {
+        await this.recordBackupLog({
+          propertyId: property.id,
+          syncType,
+          status: BackupStatus.FAILED,
+          recordCounts: {},
+          errorMessage: err?.message ?? 'Unknown error',
+        });
+        failed++;
+      }
+    }
+    return { properties: properties.length, succeeded, failed };
+  }
+
+  /** Searchable user directory across every tenant, for block / unblock. */
+  async getUsers(filters: { search?: string; role?: string; page?: number; limit?: number }) {
+    const page = Math.max(1, Number(filters.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(filters.limit) || 25));
+    const q = filters.search?.trim();
+    const role = filters.role && (Object.values(UserRole) as string[]).includes(filters.role) ? (filters.role as UserRole) : undefined;
+    const where = {
+      deletedAt: null,
+      ...(role ? { role } : {}),
+      ...(q
+        ? {
+            OR: [
+              { email: { contains: q, mode: 'insensitive' as const } },
+              { phone: { contains: q } },
+              { owner: { fullName: { contains: q, mode: 'insensitive' as const } } },
+              { organization: { name: { contains: q, mode: 'insensitive' as const } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          email: true,
+          phone: true,
+          role: true,
+          isActive: true,
+          approvalStatus: true,
+          lastLoginAt: true,
+          createdAt: true,
+          owner: { select: { fullName: true } },
+          organization: { select: { id: true, name: true, subscriptionStatus: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return { users, total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
   // 5. Helper to record Backup & Sync log entry
@@ -269,6 +385,7 @@ export class AdminService {
 
   // 7. Approve Pending Owner Account
   async approveOwner(userId: string) {
+    forgetAuthUser(userId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { owner: true },
@@ -301,6 +418,17 @@ export class AdminService {
       },
     });
 
+    // First thing the owner sees in the bell after their first sign-in.
+    await this.prisma.notification.create({
+      data: {
+        organizationId: user.organizationId,
+        title: 'Your account is approved',
+        message: 'Welcome to Orvyn. Add your property details and room types to start taking bookings.',
+        type: NotificationType.APPROVAL,
+        targetRole: UserRole.OWNER,
+      },
+    });
+
     return {
       message: `Owner account (${user.email}) approved successfully. User can now log in.`,
       user: updatedUser,
@@ -309,6 +437,7 @@ export class AdminService {
 
   // 8. Reject Pending Owner Account with Rejection Reason
   async rejectOwner(userId: string, dto: RejectOwnerDto) {
+    forgetAuthUser(userId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -344,6 +473,17 @@ export class AdminService {
       data: { revokedAt: new Date() },
     });
 
+    // Kept on the tenant's record. A rejected owner cannot sign in, so the reason is also shown at login.
+    await this.prisma.notification.create({
+      data: {
+        organizationId: user.organizationId,
+        title: 'Your registration was not approved',
+        message: rejectionReason,
+        type: NotificationType.REJECTION,
+        targetRole: UserRole.OWNER,
+      },
+    });
+
     return {
       message: `Owner account (${user.email}) rejected.`,
       user: updatedUser,
@@ -357,6 +497,7 @@ export class AdminService {
 
   // 10. Toggle User Block Status (IsActive)
   async toggleUserBlockStatus(userId: string, isActive: boolean) {
+    forgetAuthUser(userId);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException(`User with ID "${userId}" not found`);
@@ -388,6 +529,12 @@ export class AdminService {
 
   // 11. Toggle Tenant Organization Subscription Status (Suspend/Activate)
   async toggleOrganizationStatus(orgId: string, status: any) {
+    forgetAuthUser();
+    const allowed = ['TRIAL', 'ACTIVE', 'PAST_DUE', 'CANCELLED'];
+    if (!allowed.includes(status)) {
+      throw new BadRequestException(`Invalid status "${status}". Use one of: ${allowed.join(', ')}`);
+    }
+
     const org = await this.prisma.organization.findUnique({
       where: { id: orgId },
       include: { users: { select: { id: true } } },

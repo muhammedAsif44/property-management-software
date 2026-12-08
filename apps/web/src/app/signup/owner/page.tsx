@@ -1,7 +1,6 @@
-import React from 'react';
+import Strands from '@/components/ui/strands';
 import { AuthHeader } from '@/features/auth/components/auth-header';
 import { OwnerSignupForm } from '@/features/auth/components/owner-signup-form';
-import Strands from '@/components/ui/strands';
 
 export const metadata = {
   title: 'Register Organization | Orvyn PMS Portal',
@@ -35,13 +34,13 @@ export default function OwnerSignupPage() {
 
       <AuthHeader currentTab="signup" />
 
-      <main className="flex-1 flex items-center justify-center px-4 py-8 sm:px-6 sm:py-12 z-10">
+      <main className="flex-1 flex items-center justify-center px-4 py-2 sm:px-6 sm:py-4 z-10">
         <div className="w-full max-w-3xl lg:max-w-4xl bg-[#0b1510]/85 backdrop-blur-3xl rounded-3xl border border-[#1d3329] shadow-2xl shadow-emerald-950/80 overflow-hidden ring-1 ring-emerald-500/30">
           <OwnerSignupForm />
         </div>
       </main>
 
-      <footer className="py-3.5 text-center text-xs text-emerald-200/60 font-medium border-t border-emerald-900/30 max-w-7xl mx-auto w-full z-10 backdrop-blur-md">
+      <footer className="py-2 text-center text-[11px] text-emerald-200/60 font-medium border-t border-emerald-900/30 max-w-7xl mx-auto w-full z-10 backdrop-blur-md">
         © {new Date().getFullYear()} Orvyn PMS. Property Management System. Powered by <strong>Orvyn Labs Inc.</strong>
       </footer>
     </div>

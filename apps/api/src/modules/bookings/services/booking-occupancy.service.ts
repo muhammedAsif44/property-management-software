@@ -57,6 +57,9 @@ export class BookingOccupancyService {
         checkInDate: true,
         checkOutDate: true,
         status: true,
+        channel: true,
+        adults: true,
+        children: true,
         guest: { select: { fullName: true, phone: true } },
       },
     });
@@ -80,17 +83,6 @@ export class BookingOccupancyService {
       cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
 
-    // Get Out of Order units count per room type
-    const oooUnits = await this.prisma.roomUnit.groupBy({
-      by: ['roomTypeId'],
-      where: { propertyId: resolvedPropertyId, cleanlinessStatus: CleanlinessStatus.OUT_OF_ORDER },
-      _count: { _all: true },
-    });
-    const oooMap = new Map<string, number>();
-    for (const o of oooUnits) {
-      oooMap.set(o.roomTypeId, o._count._all);
-    }
-
     // Build bookings map (normalized payload)
     const bookingsMap: Record<string, any> = {};
 
@@ -102,6 +94,9 @@ export class BookingOccupancyService {
         guestName: b.guest.fullName,
         guestPhone: b.guest.phone || null,
         status: b.status,
+        channel: b.channel,
+        adults: b.adults,
+        children: b.children,
         roomTypeId: b.roomTypeId,
         roomUnitId: b.roomUnitId || null,
         unitNumber: b.roomUnit?.unitNumber || null,
@@ -118,15 +113,22 @@ export class BookingOccupancyService {
     for (const rt of roomTypes) {
       occupancy[rt.id] = {};
       const roomBookings = bookingsByRoomType.get(rt.id) || [];
-      const oooCount = oooMap.get(rt.id) || 0;
+      // Count the physical rooms when they exist, so totals match the rows on the calendar.
+      // Out-of-order is the room's current status; it is not tied to a date range.
+      const total = rt.roomUnits.length || rt.totalUnits;
+      const oooIds = new Set(
+        rt.roomUnits
+          .filter((u) => u.cleanlinessStatus === CleanlinessStatus.OUT_OF_ORDER)
+          .map((u) => u.id),
+      );
 
       // Initialize all dates to 0
       for (const dateStr of dates) {
         occupancy[rt.id][dateStr] = {
           booked: 0,
-          total: rt.totalUnits,
-          outOfOrder: oooCount,
-          available: Math.max(0, rt.totalUnits - oooCount),
+          total,
+          outOfOrder: oooIds.size,
+          available: Math.max(0, total - oooIds.size),
           hasConflict: false,
           bookingIds: [],
         };
@@ -147,8 +149,10 @@ export class BookingOccupancyService {
           
           if (cell) {
             cell.booked++;
+            // A booked out-of-order room must not be subtracted twice.
+            if (b.roomUnitId && oooIds.has(b.roomUnitId)) cell.outOfOrder--;
             cell.available = Math.max(0, cell.total - cell.booked - cell.outOfOrder);
-            cell.hasConflict = cell.booked > cell.total;
+            cell.hasConflict = cell.booked > cell.total - cell.outOfOrder;
             cell.bookingIds.push(b.id);
           }
           currentTs += 86400000; // +1 UTC Day

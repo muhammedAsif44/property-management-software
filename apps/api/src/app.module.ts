@@ -14,6 +14,7 @@ import { HousekeepingModule } from './modules/housekeeping/housekeeping.module';
 import { StorageModule } from './common/storage/storage.module';
 import { HealthModule } from './modules/health/health.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { AgenciesModule } from './modules/agencies/agencies.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { GuestsModule } from './modules/guests/guests.module';
@@ -22,6 +23,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { OtaChannelModule } from './modules/ota/ota-channel.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { AccessModule } from './modules/access/access.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -53,12 +55,14 @@ import { AppService } from './app.service';
     HousekeepingModule,
     HealthModule,
     PaymentsModule,
+    FinanceModule,
     AgenciesModule,
     InvoicesModule,
     GuestsModule,
     ReportsModule,
     NotificationsModule,
     OtaChannelModule,
+    AccessModule,
   ],
   controllers: [AppController],
   providers: [

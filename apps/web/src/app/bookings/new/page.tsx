@@ -150,7 +150,12 @@ function NewBookingContent() {
   }, [form.roomTypeId, form.checkInDate, form.checkOutDate, roomTypes]);
 
   const handleChange = (field: string, value: any) => {
-    setForm((prev: any) => ({ ...prev, [field]: value }));
+    setForm((prev: any) => ({
+      ...prev,
+      [field]: value,
+      // A picked room belongs to one category, so drop it when the category changes.
+      ...(field === 'roomTypeId' && value !== prev.roomTypeId && { roomUnitId: undefined, unitNumber: undefined }),
+    }));
   };
 
   const toggleFacility = (facilityId: string) => {
@@ -288,8 +293,8 @@ function NewBookingContent() {
 
       await createMutation.mutateAsync(payload);
       setShowSuccess(true);
-    } catch (e: any) {
-      toast.error(e?.message || 'Failed to create reservation');
+    } catch {
+      // useCreateBooking already shows the error toast.
     }
   };
 

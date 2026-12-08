@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BookingsController } from './bookings.controller';
+import { BookingChargesController } from './booking-charges.controller';
+import { BookingChargesService } from './services/booking-charges.service';
 import { BookingsService } from './bookings.service';
 import { GuestService } from './services/guest.service';
 import { BookingHelperService } from './services/booking-helper.service';
@@ -12,7 +14,7 @@ import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [PrismaModule, AuthModule],
-  controllers: [BookingsController],
+  controllers: [BookingsController, BookingChargesController],
   providers: [
     BookingsService,
     GuestService,
@@ -21,6 +23,7 @@ import { AuthModule } from '../auth/auth.module';
     BookingLifecycleService,
     BookingDeletionService,
     BookingOccupancyService,
+    BookingChargesService,
   ],
   exports: [
     BookingsService,

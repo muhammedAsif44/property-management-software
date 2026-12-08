@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AssignRoomUnitModal } from './assign-room-unit-modal';
+import { BookingChargesSection } from './booking-charges-section';
 
 interface BookingDetailsDrawerProps {
   bookingId: string | null;
@@ -315,6 +316,8 @@ export function BookingDetailsDrawer({ bookingId, onClose }: BookingDetailsDrawe
                   })()}
                 </div>
               </div>
+
+              <BookingChargesSection bookingId={booking.id} status={booking.status} />
 
               {/* Quick Operational Controls Bar */}
               <div className="space-y-2.5 pt-2">

@@ -70,9 +70,9 @@ export function UpcomingArrivalsCard({
   };
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden flex flex-col justify-between h-full">
+    <div className="bg-white dark:bg-[#111c17] rounded-xl border border-slate-200/90 dark:border-[#1d3329] shadow-2xs overflow-hidden flex flex-col justify-between h-full">
       {/* Header */}
-      <div className="p-4 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div className="p-4 pb-3 border-b border-slate-100 dark:border-[#1d3329] flex items-center justify-between">
         <div>
           <h3 className="font-bold text-sm text-slate-900 dark:text-white">
             Upcoming Arrivals
@@ -83,7 +83,7 @@ export function UpcomingArrivalsCard({
         </div>
         <Link
           href="/bookings"
-          className="text-xs font-bold text-slate-600 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 px-2.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-all flex items-center gap-1"
+          className="text-xs font-bold text-slate-600 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-400 px-2.5 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16241e] transition-all flex items-center gap-1"
         >
           <span>View All</span>
           <ArrowUpRight className="w-3 h-3" />
@@ -107,7 +107,7 @@ export function UpcomingArrivalsCard({
         ) : (
           <table className="w-full text-left border-collapse table-fixed">
             <thead>
-              <tr className="bg-slate-50/70 dark:bg-slate-850/60 border-b border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+              <tr className="bg-slate-50/70 dark:bg-[#14221b] border-b border-slate-100 dark:border-[#1d3329] text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                 <th className="py-2.5 px-3 pl-4 w-[32%]">Guest Name</th>
                 <th className="py-2.5 px-3 w-[24%]">Room</th>
                 <th className="py-2.5 px-3 w-[20%]">Check-in</th>
@@ -115,11 +115,11 @@ export function UpcomingArrivalsCard({
                 <th className="py-2.5 px-2 w-[16%] text-right pr-4">Channel & Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs font-semibold">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1d3329]/60 text-xs font-semibold">
               {arrivals.slice(0, 5).map((item) => (
                 <tr
                   key={item.id}
-                  className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                  className="hover:bg-slate-50/70 dark:hover:bg-[#16241e]/70 transition-colors"
                 >
                   {/* Guest Name & Avatar */}
                   <td className="py-2.5 px-3 pl-4">

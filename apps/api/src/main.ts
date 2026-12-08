@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -9,9 +10,12 @@ import { PrismaClientExceptionFilter } from './common/filters/prisma-exception.f
 import { CustomLogger } from './common/logger/custom-logger.service';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: new CustomLogger(),
   });
+
+  // Found-item photos are sent as compressed images inside JSON: allow up to 1 MB per request.
+  app.useBodyParser('json', { limit: '1mb' });
 
   // Enable NestJS shutdown hooks for graceful termination (SIGTERM / SIGINT)
   app.enableShutdownHooks();

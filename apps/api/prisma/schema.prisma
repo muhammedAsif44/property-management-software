@@ -1,5 +1,8 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Load included relations with one JOIN query instead of one query per relation.
+  // The database is far away (about 60 ms per query), so this removes most of the wait on each screen.
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -33,6 +36,8 @@ model Organization {
   auditLogs        AuditLog[]
   apiKeys          ApiKey[]
   webhooks         Webhook[]
+  rolePermissions  RolePermission[]
+  customRoles      CustomRole[]
 
   @@map("organizations")
 }
@@ -59,6 +64,7 @@ model User {
   id              String         @id @default(uuid())
   organizationId  String         @map("organization_id")
   email           String         @unique
+  fullName        String?        @map("full_name")
   passwordHash    String         @map("password_hash")
   phone           String?
   role            UserRole       @default(VIEWER)
@@ -69,8 +75,10 @@ model User {
   mfaEnabled      Boolean        @default(false) @map("mfa_enabled")
   createdAt       DateTime       @default(now()) @map("created_at")
   deletedAt       DateTime?      @map("deleted_at")
+  customRoleId    String?        @map("custom_role_id")
 
   // Relations
+  customRole                CustomRole?              @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
   organization              Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   owner                     Owner?
   staffMemberships          StaffMember[]            @relation("StaffUser")
@@ -86,6 +94,10 @@ model User {
   housekeepingTasksAssigned HousekeepingTask[]       @relation("HousekeepingTaskAssignedTo")
   invoicesGenerated         Invoice[]                @relation("InvoiceGeneratedBy")
   processedAgencySettlements AgencySettlement[]
+  lostFoundLogged           LostFoundItem[]          @relation("LostFoundLoggedBy")
+  expensesCreated           Expense[]                @relation("ExpenseCreatedBy")
+  chargesCreated            BookingCharge[]          @relation("ChargeCreatedBy")
+  dayClosesClosed           DayClose[]               @relation("DayClosedBy")
 
   @@index([organizationId])
   @@index([deletedAt])
@@ -171,6 +183,10 @@ model Property {
   featureFlags      FeatureFlag[]
   otaIntegrations   OtaIntegration[]
   invoices          Invoice[]
+  lostFoundItems    LostFoundItem[]
+  expenses          Expense[]
+  bookingCharges    BookingCharge[]
+  dayCloses         DayClose[]
 
   @@index([ownerId, deletedAt])
   @@index([organizationId])
@@ -367,6 +383,7 @@ model Booking {
   invoices          Invoice[]
   otaBookingMap     OtaBookingMap?
   deletionRequests  BookingDeletionRequest[]
+  charges           BookingCharge[]
 
   @@index([propertyId, status, deletedAt])
   @@index([propertyId, checkInDate, status, deletedAt])
@@ -545,6 +562,7 @@ model Invoice {
   invoiceVersion  Int           @default(1) @map("invoice_version")
   templateVersion Int           @default(1) @map("template_version")
   type            InvoiceType   @default(FINAL)
+  isAgencyMode    Boolean       @default(false) @map("is_agency_mode")
   templateId         String?       @map("template_id")
   pdfUrl             String?       @map("pdf_url")
   jobId              String?       @map("job_id")
@@ -571,9 +589,11 @@ enum InvoiceType {
   PROFORMA
   FINAL
   RECEIPT
+  CANCELLATION
 }
 
 enum InvoiceStatus {
+  QUEUED
   GENERATING
   READY
   FAILED
@@ -614,6 +634,9 @@ enum NotificationType {
   BOOKING
   PAYMENT
   ALERT
+  ANNOUNCEMENT
+  APPROVAL
+  REJECTION
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -881,7 +904,13 @@ model PaymentTransaction {
   amount               Decimal                  @db.Decimal(10, 2)
   status               PaymentTransactionStatus @default(INITIATED)
   rawPayload           Json?                    @map("raw_payload")
+  // Links to the internal ledger. Nullable so gateway records can exist before a ledger row does.
+  bookingId            String?                  @map("booking_id")
+  paymentId            String?                  @unique @map("payment_id")
+  createdAt            DateTime                 @default(now()) @map("created_at")
 
+  @@index([bookingId])
+  @@index([gatewayTransactionId])
   @@map("payment_transactions")
 }
 
@@ -939,6 +968,8 @@ model RoomUnit {
   floor             String?
   cleanlinessStatus CleanlinessStatus @default(CLEAN) @map("cleanliness_status")
   notes             String?           @db.Text
+  lastCleanedAt     DateTime?         @map("last_cleaned_at")
+  lastCleanedBy     String?           @map("last_cleaned_by")
   createdAt         DateTime          @default(now()) @map("created_at")
   updatedAt         DateTime          @updatedAt @map("updated_at")
 
@@ -947,6 +978,7 @@ model RoomUnit {
   roomType RoomType           @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
   bookings Booking[]
   tasks    HousekeepingTask[]
+  lostFoundItems LostFoundItem[]
 
   @@unique([propertyId, unitNumber])
   @@index([propertyId, cleanlinessStatus])
@@ -1000,4 +1032,177 @@ model AiDocument {
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   @@map("ai_documents")
+}
+
+model RolePermission {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  role           UserRole
+  permissions    Json
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, role])
+  @@map("role_permissions")
+}
+
+model CustomRole {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  name           String
+  description    String?
+  baseRole       UserRole @map("base_role")
+  permissions    Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  users        User[]
+
+  @@unique([organizationId, name])
+  @@map("custom_roles")
+}
+
+// Lost and found: items left behind, logged per room, until returned or disposed.
+model LostFoundItem {
+  id              String          @id @default(uuid())
+  propertyId      String          @map("property_id")
+  roomUnitId      String?         @map("room_unit_id")
+  bookingId       String?         @map("booking_id")
+  description     String
+  category        String?
+  foundAt         DateTime        @default(now()) @map("found_at")
+  foundByName     String?         @map("found_by_name")
+  storageLocation String?         @map("storage_location")
+  status          LostFoundStatus @default(STORED)
+  guestName       String?         @map("guest_name")
+  guestPhone      String?         @map("guest_phone")
+  returnedTo      String?         @map("returned_to")
+  closedAt        DateTime?       @map("closed_at")
+  notes           String?         @db.Text
+  loggedByUserId  String?         @map("logged_by_user_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  property     Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  roomUnit     RoomUnit? @relation(fields: [roomUnitId], references: [id], onDelete: SetNull)
+  loggedByUser User?     @relation("LostFoundLoggedBy", fields: [loggedByUserId], references: [id], onDelete: SetNull)
+  photos       LostFoundPhoto[]
+
+  @@index([propertyId, status])
+  @@index([roomUnitId])
+  @@map("lost_found_items")
+}
+
+enum LostFoundStatus {
+  STORED
+  RETURNED
+  DISPOSED
+}
+
+// Money out: property expenses. Money in comes from the payments ledger.
+model Expense {
+  id              String          @id @default(uuid())
+  propertyId      String          @map("property_id")
+  category        ExpenseCategory
+  amount          Decimal         @db.Decimal(12, 2)
+  paidOn          DateTime        @map("paid_on") @db.Date
+  mode            PaymentMode     @default(CASH)
+  payee           String?
+  note            String?
+  createdByUserId String?         @map("created_by_user_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  deletedAt       DateTime?       @map("deleted_at")
+
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  createdByUser User?    @relation("ExpenseCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId, paidOn])
+  @@map("expenses")
+}
+
+enum ExpenseCategory {
+  SALARIES
+  UTILITIES
+  SUPPLIES
+  MAINTENANCE
+  FOOD_AND_BEVERAGE
+  COMMISSION
+  MARKETING
+  TAXES
+  RENT
+  OTHER
+}
+
+model LostFoundPhoto {
+  id        String   @id @default(uuid())
+  itemId    String   @map("item_id")
+  dataUrl   String   @map("data_url") @db.Text
+  bytes     Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  item LostFoundItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@map("lost_found_photos")
+}
+
+// Extra charges on a guest's bill (minibar, food, laundry). They raise the booking total.
+model BookingCharge {
+  id              String                @id @default(uuid())
+  bookingId       String                @map("booking_id")
+  propertyId      String                @map("property_id")
+  category        BookingChargeCategory
+  description     String
+  quantity        Int                   @default(1)
+  unitPrice       Decimal               @map("unit_price") @db.Decimal(10, 2)
+  amount          Decimal               @db.Decimal(10, 2)
+  chargedOn       DateTime              @map("charged_on") @db.Date
+  createdByUserId String?               @map("created_by_user_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  voidedAt        DateTime?             @map("voided_at")
+  voidedByUserId  String?               @map("voided_by_user_id")
+  voidReason      String?               @map("void_reason")
+
+  booking       Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  createdByUser User?    @relation("ChargeCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([bookingId])
+  @@index([propertyId, chargedOn])
+  @@map("booking_charges")
+}
+
+enum BookingChargeCategory {
+  MINIBAR
+  FOOD
+  LAUNDRY
+  TRANSPORT
+  OTHER
+}
+
+// End-of-day cash count. While a day is closed, money records dated that day are locked.
+// Only one close per day may be active (partial unique index in SQL: reopened_at IS NULL).
+model DayClose {
+  id               String    @id @default(uuid())
+  propertyId       String    @map("property_id")
+  businessDate     DateTime  @map("business_date") @db.Date
+  openingCash      Decimal   @default(0) @map("opening_cash") @db.Decimal(12, 2)
+  cashExpected     Decimal   @map("cash_expected") @db.Decimal(12, 2)
+  cashCounted      Decimal   @map("cash_counted") @db.Decimal(12, 2)
+  difference       Decimal   @db.Decimal(12, 2)
+  summary          Json
+  note             String?
+  closedByUserId   String?   @map("closed_by_user_id")
+  closedAt         DateTime  @default(now()) @map("closed_at")
+  reopenedAt       DateTime? @map("reopened_at")
+  reopenedByUserId String?   @map("reopened_by_user_id")
+  reopenReason     String?   @map("reopen_reason")
+
+  property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  closedByUser User?    @relation("DayClosedBy", fields: [closedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([propertyId, businessDate])
+  @@map("day_closes")
 }

@@ -18,13 +18,13 @@ import {
   Mail,
   Phone,
   CalendarDays,
-  Sparkles,
+  BadgeCheck,
 } from 'lucide-react';
 import { VipLoyaltyCard, VipGuest } from '@/features/guests/components/vip-loyalty-card';
 import { format } from 'date-fns';
 import { formatDisplayName } from '@/lib/utils';
 
-export function getAvatarColor(name: string): string {
+function getAvatarColor(name: string): string {
   if (!name) return 'bg-emerald-700 text-white';
   const colors = [
     'bg-emerald-700 text-white',
@@ -43,7 +43,7 @@ export function getAvatarColor(name: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
-export function getInitials(name: string): string {
+function getInitials(name: string): string {
   if (!name) return 'G';
   const parts = name.trim().split(/\s+/);
   if (parts.length >= 2) {
@@ -171,7 +171,7 @@ export default function GuestsPage() {
         {/* ─── VIP Loyalty Profile Cards Showcase ─── */}
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <BadgeCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
               Featured VIP Guest Loyalty Profiles
             </h3>

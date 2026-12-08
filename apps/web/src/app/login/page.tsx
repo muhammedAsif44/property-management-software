@@ -1,8 +1,7 @@
-import React from 'react';
+import Strands from '@/components/ui/strands';
 import { AuthHeader } from '@/features/auth/components/auth-header';
 import { AuthHeroBanner } from '@/features/auth/components/auth-hero-banner';
 import { AuthLoginForm } from '@/features/auth/components/auth-login-form';
-import Strands from '@/components/ui/strands';
 
 export const metadata = {
   title: 'Sign In | Orvyn PMS Portal',

@@ -244,8 +244,13 @@ export function PaymentEntryModal({
                       </p>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-400 shrink-0">
+                  <span className="text-[10px] text-slate-400 shrink-0 text-right">
                     {new Date(p.paidAt).toLocaleDateString()}
+                    {p.createdByUser && (
+                      <span className="block" title="Recorded by">
+                        by {p.createdByUser.owner?.fullName || p.createdByUser.email}
+                      </span>
+                    )}
                   </span>
                 </div>
               ))}

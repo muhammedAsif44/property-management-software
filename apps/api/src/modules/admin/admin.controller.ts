@@ -18,8 +18,18 @@ export class AdminController {
   }
 
   @Get('tenants')
-  async getAllTenants() {
-    return this.adminService.getAllTenants();
+  async getAllTenants(@Query('search') search?: string) {
+    return this.adminService.getAllTenants(search);
+  }
+
+  @Get('users')
+  async getUsers(
+    @Query('search') search?: string,
+    @Query('role') role?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.adminService.getUsers({ search, role, page: Number(page), limit: Number(limit) });
   }
 
   @Get('tenants/:id')
@@ -46,8 +56,14 @@ export class AdminController {
   }
 
   @Get('backups')
-  async getBackupLogs() {
-    return this.adminService.getBackupLogs();
+  async getBackupLogs(@Query('status') status?: string, @Query('organizationId') organizationId?: string) {
+    return this.adminService.getBackupLogs({ status, organizationId });
+  }
+
+  @Post('backups/run')
+  @HttpCode(HttpStatus.OK)
+  async runBackupSnapshot() {
+    return this.adminService.runBackupSnapshot();
   }
 
   @Get('pending-owners')

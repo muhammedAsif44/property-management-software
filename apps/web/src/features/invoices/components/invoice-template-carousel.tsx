@@ -2,7 +2,14 @@
 
 import React, { useState } from 'react';
 import { SpotlightCard } from '@/components/ui/spotlight-card';
-import { Sparkles, CheckCircle2, Eye, FileText, Layout, ShieldCheck } from 'lucide-react';
+import {
+  CheckCircle2,
+  Eye,
+  FileText,
+  Layout,
+  ShieldCheck,
+  Palette,
+} from 'lucide-react';
 
 export interface InvoiceTemplate {
   id: string;
@@ -73,7 +80,7 @@ export const InvoiceTemplateCarousel: React.FC<InvoiceTemplateCarouselProps> = (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <Palette className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Guest PDF Invoice Template Selector
           </h3>

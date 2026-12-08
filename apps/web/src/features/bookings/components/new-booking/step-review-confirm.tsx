@@ -127,7 +127,7 @@ export function StepReviewConfirm({
               </span>
             } />
             <ReviewItem label={t('channel')} value={
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-white rounded-lg border border-slate-200 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-white rounded-lg border border-slate-200 text-[11px] font-bold dark:bg-slate-900 dark:border-slate-700">
                 {form.channel?.replace('_', ' ')}
               </span>
             } />

@@ -1,5 +1,6 @@
 'use client';
 
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { httpClient } from '@/lib/api/http-client';
@@ -395,31 +396,18 @@ export default function RoomsPage() {
                   <option value="MAINTENANCE">Under Maintenance</option>
                 </select>
 
-                {/* View Switcher */}
-                <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <button
-                    onClick={() => setViewMode('table')}
-                    className={`p-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                      viewMode === 'table'
-                        ? 'bg-white dark:bg-slate-700 text-emerald-800 dark:text-emerald-300 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                    title="Table View"
-                  >
-                    <List className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setViewMode('grid')}
-                    className={`p-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-                      viewMode === 'grid'
-                        ? 'bg-white dark:bg-slate-700 text-emerald-800 dark:text-emerald-300 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                    title="Cards View"
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <SegmentedTabs
+                  label="Layout"
+                  variant="toggle"
+                  iconOnly
+                  size="sm"
+                  value={viewMode}
+                  onChange={setViewMode}
+                  options={[
+                    { value: 'table', label: 'Table view', icon: List },
+                    { value: 'grid', label: 'Cards view', icon: LayoutGrid },
+                  ]}
+                />
               </div>
             </div>
 

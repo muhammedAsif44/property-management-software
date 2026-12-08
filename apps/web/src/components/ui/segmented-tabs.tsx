@@ -22,6 +22,8 @@ interface SegmentedTabsProps<T extends string> {
    */
   variant?: 'tabs' | 'toggle';
   size?: 'sm' | 'md';
+  /** Show only icons; the label stays as the accessible name and tooltip. */
+  iconOnly?: boolean;
   className?: string;
 }
 
@@ -36,6 +38,7 @@ export function SegmentedTabs<T extends string>({
   label,
   variant = 'tabs',
   size = 'md',
+  iconOnly = false,
   className = '',
 }: SegmentedTabsProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -56,7 +59,8 @@ export function SegmentedTabs<T extends string>({
     onChange(options[next].value);
   };
 
-  const height = size === 'sm' ? 'h-8 px-3' : 'h-9 px-3.5';
+  // 40px on touch screens, compact on desktop pointers.
+  const height = size === 'sm' ? `h-10 sm:h-8 ${iconOnly ? 'px-2.5' : 'px-3'}` : `h-10 sm:h-9 ${iconOnly ? 'px-2.5' : 'px-3.5'}`;
 
   return (
     <div
@@ -80,6 +84,8 @@ export function SegmentedTabs<T extends string>({
             tabIndex={isTabs && !active ? -1 : 0}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => onKeyDown(event, index)}
+            aria-label={iconOnly ? option.label : undefined}
+            title={iconOnly ? option.label : undefined}
             className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${height} ${
               active
                 ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.12)] dark:bg-slate-950 dark:text-white'
@@ -87,7 +93,7 @@ export function SegmentedTabs<T extends string>({
             }`}
           >
             {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
-            {option.label}
+            {!iconOnly && option.label}
             {option.count !== undefined && (
               <span className={`tabular-nums ${active ? 'text-emerald-800 dark:text-emerald-300' : 'text-slate-400'}`}>{option.count}</span>
             )}

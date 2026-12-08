@@ -1,5 +1,6 @@
 'use client';
 
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@/lib/i18n';
@@ -309,42 +310,16 @@ export function AgencyDetailsDrawer({
                 </div>
               </div>
 
-              {/* Sub-Tabs: Booking History, Settlements, Analytics */}
-              <div className="flex bg-slate-100/80 dark:bg-slate-800/50 p-1.5 rounded-xl gap-1">
-                <button
-                  onClick={() => setActiveTab('bookings')}
-                  className={`flex-1 py-2.5 text-xs font-bold transition-all rounded-lg flex items-center justify-center gap-2 cursor-pointer ${
-                    activeTab === 'bookings'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm border border-slate-200/50 dark:border-slate-600'
-                      : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50 dark:hover:text-slate-300 dark:hover:bg-slate-700/50'
-                  }`}
-                >
-                  <Receipt className="w-4 h-4" />
-                  <span>Referred Stays ({bookings.length})</span>
-                </button>
-                <button
-                  onClick={() => setActiveTab('settlements')}
-                  className={`flex-1 py-2.5 text-xs font-bold transition-all rounded-lg flex items-center justify-center gap-2 cursor-pointer ${
-                    activeTab === 'settlements'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm border border-slate-200/50 dark:border-slate-600'
-                      : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50 dark:hover:text-slate-300 dark:hover:bg-slate-700/50'
-                  }`}
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Settlements ({settlements.length})</span>
-                </button>
-                <button
-                  onClick={() => setActiveTab('analytics')}
-                  className={`flex-1 py-2.5 text-xs font-bold transition-all rounded-lg flex items-center justify-center gap-2 cursor-pointer ${
-                    activeTab === 'analytics'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm border border-slate-200/50 dark:border-slate-600'
-                      : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50 dark:hover:text-slate-300 dark:hover:bg-slate-700/50'
-                  }`}
-                >
-                  <BarChart3 className="w-4 h-4" />
-                  <span>Analytics</span>
-                </button>
-              </div>
+              <SegmentedTabs
+                label="Agency sections"
+                value={activeTab}
+                onChange={setActiveTab}
+                options={[
+                  { value: 'bookings', label: 'Referred stays', icon: Receipt, count: bookings.length },
+                  { value: 'settlements', label: 'Settlements', icon: CheckCircle2, count: settlements.length },
+                  { value: 'analytics', label: 'Analytics', icon: BarChart3 },
+                ]}
+              />
 
               {/* Tab 1: Referred Booking History */}
               {activeTab === 'bookings' && (

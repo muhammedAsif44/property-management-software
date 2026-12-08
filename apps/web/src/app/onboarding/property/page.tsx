@@ -141,7 +141,7 @@ function OnboardingWizardContent() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 font-sans antialiased">
       {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-200/60 shadow-xs">
+      <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl border-b border-gray-200/60 shadow-xs dark:bg-slate-900 dark:border-slate-700">
         <div className="max-w-6xl mx-auto px-6 h-18 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Link href="/dashboard" className="transition-transform hover:scale-105">
@@ -176,7 +176,7 @@ function OnboardingWizardContent() {
       {/* Stepper Container */}
       <div className="max-w-4xl mx-auto px-6 pt-8 space-y-6">
         {/* Progress & Stepper Bar */}
-        <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-4 space-y-4">
+        <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-4 space-y-4 dark:bg-slate-900 dark:border-slate-700">
           <div className="flex items-center justify-between text-xs font-bold text-gray-600">
             <span className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -227,7 +227,7 @@ function OnboardingWizardContent() {
         </div>
 
         {/* Active Step Content */}
-        <main className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-6 relative">
+        <main className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-6 relative dark:bg-slate-900 dark:border-slate-700">
           {saving && (
             <div className="absolute top-0 left-0 right-0 h-1 overflow-hidden rounded-t-2xl">
               <div className="h-full bg-emerald-500 w-full animate-[progress_1s_ease-in-out_infinite] origin-left" />

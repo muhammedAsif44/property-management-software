@@ -70,7 +70,7 @@ function StepperInput({
           type="button"
           onClick={() => onChange(Math.max(min, value - 1))}
           disabled={value <= min}
-          className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 font-bold flex items-center justify-center transition-all duration-200 cursor-pointer btn-press disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-slate-200"
+          className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl bg-white border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 font-bold flex items-center justify-center transition-all duration-200 cursor-pointer btn-press disabled:opacity-40 disabled:hover:bg-white disabled:hover:border-slate-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100"
         >
           <Minus className="w-3.5 h-3.5" />
         </button>
@@ -78,7 +78,7 @@ function StepperInput({
         <button
           type="button"
           onClick={() => onChange(value + 1)}
-          className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 font-bold flex items-center justify-center transition-all duration-200 cursor-pointer btn-press"
+          className="w-10 h-10 sm:w-8 sm:h-8 rounded-xl bg-white border border-slate-200 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 font-bold flex items-center justify-center transition-all duration-200 cursor-pointer btn-press dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>

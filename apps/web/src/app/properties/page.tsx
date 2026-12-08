@@ -1,5 +1,6 @@
 'use client';
 
+import { SegmentedTabs } from '@/components/ui/segmented-tabs';
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -259,82 +260,29 @@ export default function PropertiesPage() {
                 />
               </div>
 
-              {/* Status Filter Chips */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 shrink-0 scrollbar-none">
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    statusFilter === 'all'
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'bg-transparent hover:bg-slate-50 border border-transparent text-slate-600 font-semibold'
-                  }`}
-                >
-                  {t('filterAll')} ({properties.length})
-                </button>
+              <SegmentedTabs
+                label="Filter properties"
+                variant="toggle"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'all', label: t('filterAll'), count: properties.length },
+                  { value: 'active', label: t('filterActive') },
+                  { value: 'live', label: t('filterLive') },
+                  { value: 'setup', label: t('filterSetup') },
+                ]}
+              />
 
-                <button
-                  onClick={() => setStatusFilter('active')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    statusFilter === 'active'
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'bg-transparent hover:bg-slate-50 border border-transparent text-slate-600 font-semibold'
-                  }`}
-                >
-                  {t('filterActive')}
-                </button>
-
-                <button
-                  onClick={() => setStatusFilter('live')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    statusFilter === 'live'
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'bg-transparent hover:bg-slate-50 border border-transparent text-slate-600 font-semibold'
-                  }`}
-                >
-                  {t('filterLive')}
-                </button>
-
-                <button
-                  onClick={() => setStatusFilter('setup')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    statusFilter === 'setup'
-                      ? 'bg-slate-900 text-white shadow-sm'
-                      : 'bg-transparent hover:bg-slate-50 border border-transparent text-slate-600 font-semibold'
-                  }`}
-                >
-                  {t('filterSetup')}
-                </button>
-              </div>
-
-              {/* View Switcher Pill Group */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-2xl border border-slate-200/80 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('table')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    viewMode === 'table'
-                      ? 'bg-white text-emerald-800 shadow-xs font-black'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                  title={t('tableView')}
-                >
-                  <TableIcon className="w-3.5 h-3.5 text-emerald-700" />
-                  <span className="hidden md:inline truncate">{t('tableView')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    viewMode === 'grid'
-                      ? 'bg-white text-emerald-800 shadow-xs font-black'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                  title={t('gridView')}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5 text-emerald-700" />
-                  <span className="hidden md:inline truncate">{t('gridView')}</span>
-                </button>
-              </div>
+              <SegmentedTabs
+                label="Layout"
+                variant="toggle"
+                value={viewMode}
+                onChange={setViewMode}
+                options={[
+                  { value: 'table', label: t('tableView'), icon: TableIcon },
+                  { value: 'grid', label: t('gridView'), icon: LayoutGrid },
+                ]}
+              />
             </div>
           </div>
 
@@ -342,7 +290,7 @@ export default function PropertiesPage() {
           {propertiesLoading || activeLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-4">
+                <div key={i} className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-4 dark:bg-slate-900 dark:border-slate-700">
                   <div className="flex items-center gap-3">
                     <Skeleton className="w-12 h-12 rounded-2xl" />
                     <div className="space-y-2 flex-1">
@@ -357,7 +305,7 @@ export default function PropertiesPage() {
             </div>
           ) : filteredProperties.length === 0 ? (
             /* Empty State */
-            <div className="p-12 text-center bg-white/90 backdrop-blur-xl border border-emerald-200/80 rounded-3xl shadow-sm space-y-4 max-w-lg mx-auto">
+            <div className="p-12 text-center bg-white/90 backdrop-blur-xl border border-emerald-200/80 rounded-3xl shadow-sm space-y-4 max-w-lg mx-auto dark:bg-slate-900 dark:border-slate-700">
               <div className="w-16 h-16 rounded-3xl bg-emerald-100/80 text-emerald-800 flex items-center justify-center mx-auto shadow-inner">
                 <Hotel className="w-8 h-8 text-emerald-700" />
               </div>
@@ -677,7 +625,7 @@ export default function PropertiesPage() {
                           <span className="font-bold text-slate-900 truncate">{roomTypesCount} Room Types</span>
                         </div>
 
-                        <div className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-[10px] font-black uppercase text-slate-700 shrink-0">
+                        <div className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-[10px] font-black uppercase text-slate-700 shrink-0 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100">
                           {prop.currency || 'INR'} • {prop.timezone || 'Asia/Kolkata'}
                         </div>
                       </div>

@@ -78,7 +78,7 @@ export const Step4Amenities: React.FC<Props> = memo(({
                   type="text"
                   value={am.name}
                   onChange={(e) => updateAmenity(idx, 'name', e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#0B6E4F]/5 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0B6E4F]"
+                  className="w-full px-3 py-2 rounded-xl bg-[#0B6E4F]/5 focus:bg-white dark:focus:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0B6E4F] dark:bg-slate-900"
                 />
               </div>
 

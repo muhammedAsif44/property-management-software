@@ -64,16 +64,16 @@ export function DeleteBookingModal({
     >
       <div className="absolute inset-0 bg-slate-900/50" />
       <div className="relative modal-card-enter w-full max-w-md">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4 dark:bg-slate-900 dark:border-slate-700">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600">
               <Trash2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900">
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
                 {isReception ? t('requestDeletion') : t('deleteBooking')}
               </h3>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-slate-500 font-medium dark:text-slate-400">
                 {isReception ? t('requestDeletionConfirm') : t('deleteBookingConfirm')}{' '}
                 <strong>{booking?.guest?.fullName}</strong>
               </p>
@@ -85,13 +85,13 @@ export function DeleteBookingModal({
               value={deleteReason}
               onChange={(e) => setDeleteReason(e.target.value)}
               placeholder={t('deletionReasonPlaceholder')}
-              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-medium resize-none h-24 focus:outline-none focus:border-emerald-600"
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-medium resize-none h-24 focus:outline-none focus:border-emerald-600 dark:text-slate-100 dark:border-slate-700 dark:bg-slate-800"
               autoFocus
             />
           )}
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <button onClick={onClose} className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer">{t('close')}</button>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+            <button onClick={onClose} className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer dark:text-slate-300">{t('close')}</button>
             <button
               onClick={handleDeleteConfirm}
               disabled={(isReception && deleteReason.length < 5) || deleteMutation.isPending || requestDeletionMutation.isPending}
